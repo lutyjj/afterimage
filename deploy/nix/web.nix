@@ -50,7 +50,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     postPatch = withContract;
     inherit pnpm;
     fetcherVersion = 5;
-    hash = "sha256-3J7WNn+yhwDdwAVuMoD0prxjxZCwkoHmL681yD0Bj5k=";
+    hash = "sha256-rSM7ZAISgIbIJ7yovWjtX4lSU64EDqLCiq9QqxbF38s=";
   };
 
   buildPhase = ''

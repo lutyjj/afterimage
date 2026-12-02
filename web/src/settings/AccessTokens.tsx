@@ -1,85 +1,48 @@
-import { Dialog } from "@base-ui/react/dialog";
-import type { AccessToken } from "@afterimage/management-client";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import {
-  Button,
-  Card,
-  CardBody,
-  CardHead,
-  Checkbox,
-  ConfirmDialog,
-  CopyValue,
-  Count,
-  DialogCancel,
-  DialogLayout,
-  DialogRoot,
-  DialogShell,
-  ExplainedStatus,
-  Field,
-  Nothing,
-  Notice,
-  SettingRow,
-  SettlingRows,
-  ShownOnce,
-  Swap,
-  TextField,
-  useToast,
-} from "linen";
-import { Plus } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import type { AccessToken as Token } from "@afterimage/management-client";
+import { useQuery } from "@tanstack/react-query";
+import { type AccessToken, AccessTokens as TokensCard, Card, CardBody, CardHead, CopyValue, Field } from "linen";
 
-import { client, messageOf, queryClient, serverQuery } from "../app/client";
+import { client, messageOf, queryClient } from "../app/client";
 import { ACT_SECONDS, within } from "../app/deadline";
-import { ago, moment } from "../app/format";
 import { tokensQuery } from "./queries";
-import { reachOf } from "./reach";
 
-type Created = { token: AccessToken; secret: string };
+/** A token as linen draws it: a token with a scope reads only. */
+function drawn(token: Token): AccessToken {
+  return {
+    id: token.id,
+    name: token.name,
+    readOnly: token.scope === "read_only",
+    createdAt: token.createdAt,
+    lastUsedAt: token.lastUsedAt,
+  };
+}
+
+const refresh = () => queryClient.invalidateQueries({ queryKey: tokensQuery.queryKey });
 
 /** The personal access tokens scripts and agents act with, and how an agent
  * connects over MCP with one. */
 export function AccessTokens() {
-  const timeZone = useQuery(serverQuery).data?.timeZone;
   const tokens = useQuery(tokensQuery);
-  const [creating, setCreating] = useState(false);
-
   return (
     <>
-      <Card>
-        <CardHead
-          title="Access tokens"
-          aside={<Count>{tokens.data?.length}</Count>}
-          description={
-            <>
-              Scripts and agents send a token instead of signing in, as{" "}
-              <code className="font-mono text-xs">Authorization: Bearer</code> and the token. It acts as you until you
-              revoke it; give each its own, so you can revoke one alone.
-            </>
-          }
-        >
-          <Button variant="primary" onClick={() => setCreating(true)}>
-            <Plus aria-hidden="true" className="size-4" />
-            New token
-          </Button>
-        </CardHead>
-        {tokens.isPending && <Nothing>Reading tokens</Nothing>}
-        {tokens.isError && (
-          <CardBody>
-            <Notice tone="danger" title={messageOf(tokens.error)} />
-          </CardBody>
-        )}
-        {tokens.data?.length === 0 && <Nothing>No tokens yet.</Nothing>}
-        {/* The list says what it answers once the tokens have come, so the
-            ones that load are where it starts and only a new one arrives. It
-            keeps its scope through a failed refetch, which keeps the tokens. */}
-        <SettlingRows scope={tokens.data === undefined ? undefined : "tokens"} marksArrivals>
-          {tokens.data?.map((token) => (
-            <TokenRow key={token.id} token={token} timeZone={timeZone} />
-          ))}
-        </SettlingRows>
-      </Card>
+      <TokensCard
+        tokens={tokens.data?.map(drawn)}
+        notice={tokens.isError && messageOf(tokens.error)}
+        failureOf={messageOf}
+        onCreate={async ({ name, readOnly }) => {
+          const created = await within(ACT_SECONDS, (options) =>
+            client.createAccessToken({ name, scope: readOnly ? "read_only" : undefined }, options),
+          );
+          void refresh();
+          return { token: drawn(created.token), secret: created.secret };
+        }}
+        onRevoke={(token) =>
+          within(ACT_SECONDS, (options) => client.revokeAccessToken({ tokenId: Number(token.id) }, options)).then(
+            refresh,
+          )
+        }
+      />
       <Agents />
-      <NewToken open={creating} onOpenChange={setCreating} />
     </>
   );
 }
@@ -107,143 +70,5 @@ function Agents() {
         </Field>
       </CardBody>
     </Card>
-  );
-}
-
-/** Making a token: its name and reach, then its secret, which the server shows
- * this once. The dialog keeps its layout and steps from the one to the other in
- * its body, so nothing outside the body changes height; each step says what
- * the token may do in its own words. */
-function NewToken({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const [name, setName] = useState("");
-  const [readOnly, setReadOnly] = useState(false);
-  const [created, setCreated] = useState<Created>();
-  const create = useMutation({
-    mutationFn: () =>
-      within(ACT_SECONDS, (options) =>
-        client.createAccessToken({ name: name.trim(), scope: readOnly ? "read_only" : undefined }, options),
-      ),
-    onSuccess: (result) => {
-      void queryClient.invalidateQueries({ queryKey: tokensQuery.queryKey });
-      setCreated(result);
-    },
-  });
-  const change = (next: boolean) => {
-    // A token being made would arrive after the dialog closed, its secret
-    // never shown; the dialog stays until it has.
-    if (!next && create.isPending) return;
-    onOpenChange(next);
-    if (next) return;
-    // Forgotten as the dialog closes; it keeps its words while it leaves.
-    setName("");
-    setReadOnly(false);
-    setCreated(undefined);
-    create.reset();
-  };
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (name.trim() && !create.isPending) create.mutate();
-  };
-
-  return (
-    <DialogRoot open={open} onOpenChange={change}>
-      <DialogShell open={open} width="30rem">
-        <form onSubmit={submit}>
-          <DialogLayout
-            title={created ? `${created.token.name} is ready` : "New access token"}
-            description="It works until you revoke it."
-            actions={
-              created ? (
-                <Dialog.Close render={<Button variant="primary">Done</Button>} />
-              ) : (
-                <>
-                  <DialogCancel />
-                  <Button type="submit" variant="primary" disabled={!name.trim() || create.isPending}>
-                    {create.isPending ? "Creating" : "Create token"}
-                  </Button>
-                </>
-              )
-            }
-          >
-            <Swap view={created ? "secret" : "form"} stepped>
-              {created ? (
-                <ShownOnce
-                  title="Token"
-                  description={
-                    <>Give it to the script or agent that will use it. {reachOf(created.token.scope).description}</>
-                  }
-                  label="Access token"
-                  secret={created.secret}
-                  copyLabel="Copy token"
-                />
-              ) : (
-                <div className="flex flex-col gap-4">
-                  <TextField
-                    label="Name"
-                    hint="What will hold it, so you know which to revoke."
-                    value={name}
-                    required
-                    maxLength={64}
-                    autoFocus
-                    placeholder="Backup script"
-                    onChange={(event) => setName(event.target.value)}
-                  />
-                  <Checkbox checked={readOnly} onCheckedChange={setReadOnly}>
-                    <span className="grid">
-                      Read only
-                      <span className="text-xs text-text-secondary">{reachOf("read_only").description}</span>
-                    </span>
-                  </Checkbox>
-                  {create.isError && <Notice tone="danger" title={messageOf(create.error)} />}
-                </div>
-              )}
-            </Swap>
-          </DialogLayout>
-        </form>
-      </DialogShell>
-    </DialogRoot>
-  );
-}
-
-function TokenRow({ token, timeZone }: { token: AccessToken; timeZone: string | undefined }) {
-  const toast = useToast();
-  const [confirming, setConfirming] = useState(false);
-  const revoke = useMutation({
-    mutationFn: () => within(ACT_SECONDS, (options) => client.revokeAccessToken({ tokenId: token.id }, options)),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: tokensQuery.queryKey });
-      toast.show({ text: `${token.name} revoked` });
-    },
-    onError: (error) => toast.show({ text: `${token.name} was not revoked. ${messageOf(error)}`, sticky: true }),
-  });
-
-  return (
-    <SettingRow
-      title={
-        <span className="flex flex-wrap items-center gap-2">
-          {token.name}
-          <ExplainedStatus description={reachOf(token.scope).description}>{reachOf(token.scope).label}</ExplainedStatus>
-        </span>
-      }
-      description={
-        <>
-          Created {timeZone ? moment(token.createdAt, timeZone) : ago(token.createdAt)},{" "}
-          {token.lastUsedAt ? `last used ${ago(token.lastUsedAt)}` : "never used"}
-        </>
-      }
-    >
-      <Button variant="destructive" disabled={revoke.isPending} onClick={() => setConfirming(true)}>
-        {revoke.isPending ? "Revoking" : "Revoke"}
-      </Button>
-      <ConfirmDialog
-        open={confirming}
-        onOpenChange={setConfirming}
-        title={`Revoke ${token.name}?`}
-        description="Whatever uses it stops working at once. This cannot be undone."
-        confirmLabel="Revoke"
-        destructive
-        onConfirm={() => revoke.mutateAsync().then(() => setConfirming(false))}
-      />
-    </SettingRow>
   );
 }
