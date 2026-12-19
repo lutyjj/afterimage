@@ -1,4 +1,4 @@
-import type { Device, Playlist } from "@afterimage/management-client";
+import type { Device, Playlist, ScreenSummary } from "@afterimage/management-client";
 import { describe, expect, it } from "vitest";
 
 import { screenDeletion } from "./deletion";
@@ -28,23 +28,29 @@ describe("deleting a screen", () => {
     { id: 3, name: "Other", screens: [4] },
   ];
 
-  it("says which playlists it leaves, which it empties, and which displays it moves", () => {
+  const screens: ScreenSummary[] = [
+    { id: 3, name: "Weather", updatedAt: new Date(0) },
+    { id: 7, name: "Markets", shows: [3, 4], updatedAt: new Date(0) },
+  ];
+
+  it("says which playlists it leaves, which it empties, which displays it moves and which mashups it empties", () => {
     const devices = [
       device(1, { name: "Kitchen", shows: { screenId: 3 } }),
       device(2, { name: "Hallway", sleep: { windows: [], screenId: 3 } }),
       device(3, { name: "Office" }),
     ];
-    expect(screenDeletion(3, playlists, devices)).toBe(
+    expect(screenDeletion(3, playlists, devices, screens)).toBe(
       "It leaves the playlist Mornings, whose displays move on to their other screens. " +
         "Clock is left with no screens, so its displays show “Nothing to show”. " +
         "Kitchen goes back to its schedule. " +
-        "Hallway sleeps on Afterimage's own sleep screen instead.",
+        "Hallway sleeps on Afterimage's own sleep screen instead. " +
+        "Markets keeps an empty view in its place.",
     );
-    expect(screenDeletion(9, playlists, devices)).toBe("No playlist or display uses it.");
+    expect(screenDeletion(9, playlists, devices, screens)).toBe("No playlist, display or mashup uses it.");
   });
 
-  it("names no one before the playlists and displays have loaded", () => {
-    const neutral = screenDeletion(3, undefined, []);
+  it("names no one before the playlists, displays and screens have loaded", () => {
+    const neutral = screenDeletion(3, undefined, [], screens);
     expect(neutral).toMatch(/^It leaves every playlist that holds it/);
     expect(neutral, "every effect, the sleep screen included").toMatch(
       /pinned on it go back.*sleep on Afterimage's own/,

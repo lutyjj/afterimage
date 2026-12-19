@@ -1,3 +1,4 @@
+import type { Mashup } from "@afterimage/management-client";
 import { parseDocument, stringify, type Document } from "yaml";
 
 import { withoutDefaults } from "./schema";
@@ -20,14 +21,23 @@ export function parseYaml(text: string): Parsed {
 }
 
 /** The order a document reads in: where its data comes from, its title bar,
- * then what it shows. */
-const ORDER = ["sources", "titleBar", "content"];
+ * then what it shows, alone and in a mashup's views. */
+const ORDER = ["sources", "titleBar", "content", "halfVertical", "halfHorizontal", "quadrant", "mashup"];
 
 /** A stored document as YAML, without the defaults the server filled in. */
 export function toYaml(value: unknown): string {
   const document = withoutDefaults(value) as Record<string, unknown>;
   const ordered = Object.fromEntries(Object.entries(document).sort(([a], [b]) => ORDER.indexOf(a) - ORDER.indexOf(b)));
   return stringify(ordered, { lineWidth: 0, singleQuote: false });
+}
+
+/** The text with its mashup's layout and views replaced, and the rest as it was
+ * written, comments included. */
+export function withMashup(text: string, mashup: Mashup): string {
+  const document = parseDocument(text);
+  document.setIn(["mashup", "layout"], mashup.layout);
+  document.setIn(["mashup", "views"], document.createNode(mashup.views));
+  return document.toString({ lineWidth: 0 });
 }
 
 /** A value as JSON with every object's keys in order, so two documents compare

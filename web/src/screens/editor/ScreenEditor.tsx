@@ -1,4 +1,4 @@
-import type { Display, Screen, ScreenDocument } from "@afterimage/management-client";
+import type { Display, Screen, ScreenDocument, ViewSize } from "@afterimage/management-client";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   buttonClass,
@@ -11,6 +11,7 @@ import {
   IconButton,
   Notice,
   OptionCards,
+  SegmentedControl,
   Select,
   TitleField,
   TopBar,
@@ -33,14 +34,25 @@ import { Panel } from "../../panel/Panel";
 import { playlistsQuery } from "../../playlists/queries";
 import { screenQuery, screensQuery } from "../queries";
 import { Editor, type EditorHandle, type Located } from "./Editor";
+import { mashupOf, viewable } from "./mashup";
+import { MashupPanel } from "./MashupPanel";
 import { sourcesNamed } from "./sourceProblems";
 import { SourcesPanel } from "./SourcesPanel";
 import { screenDeletion } from "./deletion";
 import { STARTERS } from "./starters";
 import { usePreview } from "./usePreview";
-import { openingText, parseYaml, rangeOf } from "./yamlDocument";
+import { openingText, parseYaml, rangeOf, withMashup } from "./yamlDocument";
 
 const TRAIL = [{ href: "/screens", label: "Screens" }];
+
+/** The views a screen is previewed in: the whole display, or a mashup's view of
+ * that size, drawn where a mashup of views that size puts its first. */
+const SIZES: Array<{ value: ViewSize; label: string }> = [
+  { value: "full", label: "Full" },
+  { value: "halfVertical", label: "Half width" },
+  { value: "halfHorizontal", label: "Half height" },
+  { value: "quadrant", label: "Quarter" },
+];
 
 /** Where the YAML and the preview stand side by side, Tailwind's `lg`, which
  * is where the preview column scrolls on its own. */
@@ -93,6 +105,7 @@ function Workbench({ screen }: { screen: Screen | undefined }) {
   const [baseline, setBaseline] = useState({ text: screen ? initialText : "", name: screen?.name ?? "" });
   const [touched, setTouched] = useState(Boolean(screen));
   const [grid, setGrid] = useState(false);
+  const [size, setSize] = useState<ViewSize>("full");
   const sideBySide = useSideBySide();
   const narrow = useNarrow();
   const starterId = STARTERS.find((candidate) => candidate.yaml === text)?.id;
@@ -104,6 +117,8 @@ function Workbench({ screen }: { screen: Screen | undefined }) {
   };
 
   const parsed = useMemo(() => parseYaml(text), [text]);
+  const mashup = useMemo(() => mashupOf(parsed.value), [parsed.value]);
+  const screens = useQuery(screensQuery).data;
   const devices = useQuery(devicesQuery).data;
   const models = useQuery(displayModelsQuery).data;
   const server = useQuery(serverQuery).data;
@@ -121,7 +136,8 @@ function Workbench({ screen }: { screen: Screen | undefined }) {
   const model = models?.find((candidate) => candidate.name === chosenDisplay?.model);
   const palette = model?.palettes.find((candidate) => candidate.id === chosenDisplay?.palette);
 
-  const preview = usePreview(parsed.value, chosenDisplay, chosenDevice?.id);
+  // A mashup fills the display.
+  const preview = usePreview(parsed.value, chosenDisplay, chosenDevice?.id, mashup ? undefined : size);
 
   const located: Array<Located & { path?: string | undefined }> = useMemo(
     () =>
@@ -320,6 +336,7 @@ function Workbench({ screen }: { screen: Screen | undefined }) {
               >
                 <Grid3x3 aria-hidden="true" className="size-4" />
               </IconButton>
+              {!mashup && <SegmentedControl label="View size" options={SIZES} value={size} onValueChange={setSize} />}
               <span aria-live="polite" className="text-sm text-text-muted">
                 {preview.drawing
                   ? "Drawing"
@@ -377,7 +394,15 @@ function Workbench({ screen }: { screen: Screen | undefined }) {
               </section>
             )}
 
-            <SourcesPanel sources={preview.sources} named={named} secretNames={secretNames} />
+            {mashup ? (
+              <MashupPanel
+                mashup={mashup}
+                screens={viewable(screens ?? [], screen?.id)}
+                onChange={(next) => editor.current?.setText(withMashup(text, next))}
+              />
+            ) : (
+              <SourcesPanel sources={preview.sources} named={named} secretNames={secretNames} />
+            )}
           </aside>
         </div>
       </div>
@@ -387,7 +412,7 @@ function Workbench({ screen }: { screen: Screen | undefined }) {
           open={confirmDelete}
           onOpenChange={setConfirmDelete}
           title={`Delete ${screen.name}?`}
-          description={screenDeletion(screen.id, playlists, devices)}
+          description={screenDeletion(screen.id, playlists, devices, screens)}
           confirmLabel="Delete screen"
           destructive
           onConfirm={() => remove.mutateAsync().then(() => setConfirmDelete(false))}

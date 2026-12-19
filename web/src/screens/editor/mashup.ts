@@ -1,0 +1,55 @@
+import { MashupLayout, type Mashup, type ScreenSummary } from "@afterimage/management-client";
+
+/** Where each view of a layout sits, in the order the layout lists its views. */
+export const PLACES: Record<MashupLayout, readonly string[]> = {
+  "1Lx1R": ["Left", "Right"],
+  "1Tx1B": ["Top", "Bottom"],
+  "1Lx2R": ["Left", "Top right", "Bottom right"],
+  "2Lx1R": ["Top left", "Bottom left", "Right"],
+  "2Tx1B": ["Top left", "Top right", "Bottom"],
+  "1Tx2B": ["Top", "Bottom left", "Bottom right"],
+  "2x2": ["Top left", "Top right", "Bottom left", "Bottom right"],
+};
+
+/** What a layout is called in its picker. */
+export const LAYOUT_NAMES: Record<MashupLayout, string> = {
+  "1Lx1R": "Left and right",
+  "1Tx1B": "Top and bottom",
+  "1Lx2R": "Left, two on the right",
+  "2Lx1R": "Two on the left, right",
+  "2Tx1B": "Two at the top, bottom",
+  "1Tx2B": "Top, two at the bottom",
+  "2x2": "Four quarters",
+};
+
+const LAYOUTS = new Set<string>(Object.values(MashupLayout));
+
+/** The mashup a document holds, once it reads as one. */
+export function mashupOf(value: unknown): Mashup | undefined {
+  if (!value || typeof value !== "object" || !("mashup" in value)) return undefined;
+  const mashup = (value as { mashup: unknown }).mashup as Partial<Mashup> | null;
+  if (!mashup || typeof mashup.layout !== "string" || !LAYOUTS.has(mashup.layout)) return undefined;
+  return { layout: mashup.layout, views: Array.isArray(mashup.views) ? mashup.views : [] };
+}
+
+/** The mashup in `layout`, its views kept in order and as many as the layout has. */
+export function relaid(mashup: Mashup, layout: MashupLayout): Mashup {
+  const views = PLACES[layout].map((_, index) => mashup.views[index] ?? {});
+  return { layout, views };
+}
+
+/** The mashup with view `index` showing `screen`, or left empty. */
+export function showing(mashup: Mashup, index: number, screen: number | undefined): Mashup {
+  return {
+    ...mashup,
+    views: mashup.views.map((view, at) => (at === index ? (screen === undefined ? {} : { screen }) : view)),
+  };
+}
+
+/** The screens a view can show: the account's that are not mashups, besides the
+ * mashup itself. */
+export function viewable(screens: readonly ScreenSummary[], self: number | undefined): ScreenSummary[] {
+  return screens
+    .filter((screen) => screen.shows === undefined && screen.id !== self)
+    .sort((a, b) => a.name.localeCompare(b.name));
+}

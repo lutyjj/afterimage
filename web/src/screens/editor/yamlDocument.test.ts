@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { openingText, parseYaml, rangeOf, toYaml } from "./yamlDocument";
+import { openingText, parseYaml, rangeOf, toYaml, withMashup } from "./yamlDocument";
 
 const text = `content:
   column:
@@ -10,6 +10,17 @@ const text = `content:
       - value:
           text: "{{ 1 + }}"
 `;
+
+describe("a mashup written from its panel", () => {
+  it("replaces the layout and views and keeps the comments", () => {
+    const written = "# Markets side by side\nmashup:\n  layout: 1Lx1R # the usual\n  views:\n    - {}\n    - {}\n";
+    const next = withMashup(written, { layout: "2Lx1R", views: [{ screen: 3 }, {}, { screen: 4 }] });
+    expect(next).toContain("# Markets side by side");
+    expect(parseYaml(next).value).toEqual({
+      mashup: { layout: "2Lx1R", views: [{ screen: 3 }, {}, { screen: 4 }] },
+    });
+  });
+});
 
 describe("problems located in the YAML", () => {
   it("finds the node a JSON Pointer names", () => {

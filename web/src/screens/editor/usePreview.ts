@@ -4,6 +4,7 @@ import {
   type Problem,
   type ScreenDocument,
   type SourceResult,
+  type ViewSize,
 } from "@afterimage/management-client";
 import { useEffect, useState } from "react";
 
@@ -35,11 +36,16 @@ function dataUrl(png: Uint8Array): Promise<string> {
   });
 }
 
-/** Draws `document` on the server a moment after it stops changing. A newer
- * document cancels the drawing of an older one. */
-export function usePreview(document: unknown, display: Display | undefined, deviceId: number | undefined): Preview {
+/** Draws `document` on the server, in a view of `size`, a moment after it stops
+ * changing. A newer document cancels the drawing of an older one. */
+export function usePreview(
+  document: unknown,
+  display: Display | undefined,
+  deviceId: number | undefined,
+  size: ViewSize | undefined,
+): Preview {
   const [preview, setPreview] = useState<Preview>({ problems: [], drawing: false, stale: false });
-  const key = JSON.stringify([document, display, deviceId]);
+  const key = JSON.stringify([document, display, deviceId, size]);
 
   useEffect(() => {
     if (document === undefined || !display) return;
@@ -48,7 +54,7 @@ export function usePreview(document: unknown, display: Display | undefined, devi
       setPreview((current) => ({ ...current, drawing: true }));
       try {
         const output = await client.previewScreen(
-          { document: document as ScreenDocument, display, deviceId },
+          { document: document as ScreenDocument, display, deviceId, size },
           { abortSignal: abort.signal },
         );
         const url = output.image ? await dataUrl(output.image) : undefined;

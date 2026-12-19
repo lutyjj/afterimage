@@ -14,6 +14,7 @@ export function ScreenList() {
   const playlists = useQuery(playlistsQuery).data;
   const shownOn = (id: number) =>
     playlists?.filter((playlist) => playlist.screens.includes(id)).map((playlist) => playlist.name) ?? [];
+  const nameOf = (id: number) => screens.data?.find((screen) => screen.id === id)?.name;
 
   return (
     <>
@@ -65,6 +66,13 @@ export function ScreenList() {
                           >
                             {screen.name}
                           </Link>
+                          {screen.shows && (
+                            <span className="block text-xs font-normal text-text-secondary">
+                              {screen.shows.length > 0
+                                ? `Mashup of ${screen.shows.map((id) => nameOf(id) ?? `screen ${id}`).join(", ")}`
+                                : "Mashup, no views chosen"}
+                            </span>
+                          )}
                         </th>
                         <td className={on.length > 0 ? "text-text-secondary" : "text-text-muted"}>
                           {on.length > 0 ? on.join(", ") : "None"}
