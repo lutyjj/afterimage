@@ -54,11 +54,15 @@ export function showing(mashup: Mashup, index: number, screen: number | undefine
 
 /** What a view's picker says for a screen it shows but no longer offers: the
  * mashup itself, a mashup, one not found, or its number while the screens load. */
-export function unoffered(id: number, screens: readonly ScreenSummary[] | undefined, self: number | undefined): string {
-  if (id === self) return "This mashup";
-  if (screens === undefined) return `Screen ${id}`;
-  const screen = screens.find((each) => each.id === id);
-  if (!screen) return `Screen ${id}, not found`;
+export function unoffered(
+  value: string,
+  screens: readonly ScreenSummary[] | undefined,
+  self: number | undefined,
+): string {
+  if (self !== undefined && value === String(self)) return "This mashup";
+  if (screens === undefined) return `Screen ${value}`;
+  const screen = screens.find((each) => String(each.id) === value);
+  if (!screen) return `Screen ${value}, not found`;
   return screen.shows === undefined ? screen.name : `${screen.name}, a mashup`;
 }
 

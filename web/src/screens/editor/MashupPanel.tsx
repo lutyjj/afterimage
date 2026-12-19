@@ -53,7 +53,7 @@ export function MashupPanel({
             choices={
               value === "" || offered.has(value)
                 ? choices
-                : [...choices, { value, label: unoffered(Number(value), named, self), disabled: true }]
+                : [...choices, { value, label: unoffered(value, named, self), disabled: true }]
             }
             value={value}
             onValueChange={(next) => onChange(showing(mashup, index, next === "" ? undefined : Number(next)))}

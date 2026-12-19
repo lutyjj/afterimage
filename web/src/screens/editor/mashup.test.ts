@@ -43,10 +43,11 @@ describe("a mashup", () => {
       { id: 1, name: "Weather", updatedAt: new Date(0) },
       { id: 2, name: "Both", shows: [1], updatedAt: new Date(0) },
     ];
-    expect(unoffered(2, screens, 7)).toBe("Both, a mashup");
-    expect(unoffered(7, screens, 7)).toBe("This mashup");
-    expect(unoffered(9, screens, 7)).toBe("Screen 9, not found");
-    expect(unoffered(1, undefined, 7), "while the screens load").toBe("Screen 1");
+    expect(unoffered("2", screens, 7)).toBe("Both, a mashup");
+    expect(unoffered("7", screens, 7)).toBe("This mashup");
+    expect(unoffered("9", screens, 7)).toBe("Screen 9, not found");
+    expect(unoffered("abc", screens, 7), "as the YAML wrote it").toBe("Screen abc, not found");
+    expect(unoffered("1", undefined, 7), "while the screens load").toBe("Screen 1");
   });
 
   it("offers the screens that are not mashups, but not itself", () => {
