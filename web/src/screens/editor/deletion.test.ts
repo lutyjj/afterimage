@@ -44,12 +44,15 @@ describe("deleting a screen", () => {
         "Clock is left with no screens, so its displays show “Nothing to show”. " +
         "Kitchen goes back to its schedule. " +
         "Hallway sleeps on Afterimage's own sleep screen instead. " +
-        "Markets keeps an empty view in its place.",
+        "Its view in Markets is left empty.",
     );
     expect(screenDeletion(9, playlists, devices, screens)).toBe("No playlist, display or mashup uses it.");
+    const twice: ScreenSummary[] = [...screens, { id: 8, name: "Quarters", shows: [3, 4, 3], updatedAt: new Date(0) }];
+    expect(screenDeletion(3, [], [], twice)).toBe("Its views in Markets, Quarters are left empty.");
   });
 
   it("names no one before the playlists, displays and screens have loaded", () => {
+    expect(screenDeletion(3, [], [], undefined)).toMatch(/^It leaves every playlist/);
     const neutral = screenDeletion(3, undefined, [], screens);
     expect(neutral).toMatch(/^It leaves every playlist that holds it/);
     expect(neutral, "every effect, the sleep screen included").toMatch(

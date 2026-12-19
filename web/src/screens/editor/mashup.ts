@@ -1,6 +1,9 @@
 import { MashupLayout, type Mashup, type ScreenSummary } from "@afterimage/management-client";
 
-/** Where each view of a layout sits, in the order the layout lists its views. */
+/** Where each view of a layout sits, in the order the layout lists its views.
+ * The renderer's table of places (`crates/render-typst/src/layouts.rs`) owns the
+ * count and order; this copies them for the pickers' names, and the server
+ * refuses a mashup with another count. */
 export const PLACES: Record<MashupLayout, readonly string[]> = {
   "1Lx1R": ["Left", "Right"],
   "1Tx1B": ["Top", "Bottom"],
@@ -38,11 +41,14 @@ export function relaid(mashup: Mashup, layout: MashupLayout): Mashup {
   return { layout, views };
 }
 
-/** The mashup with view `index` showing `screen`, or left empty. */
+/** The mashup with view `index` showing `screen`, or left empty, and as many
+ * views as its layout has. */
 export function showing(mashup: Mashup, index: number, screen: number | undefined): Mashup {
   return {
     ...mashup,
-    views: mashup.views.map((view, at) => (at === index ? (screen === undefined ? {} : { screen }) : view)),
+    views: PLACES[mashup.layout].map((_, at) =>
+      at === index ? (screen === undefined ? {} : { screen }) : (mashup.views[at] ?? {}),
+    ),
   };
 }
 

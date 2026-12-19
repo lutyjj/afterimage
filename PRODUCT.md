@@ -25,7 +25,7 @@ One small server and one contract: the Smithy model defines every API, and scree
 ## Operating Context
 
 - Claiming: a new device shows a six-character code; the user types it into the web UI.
-- Screens: a YAML document (data sources, a title bar, components with Jinja templates), edited beside a preview drawn by the server at the device's real size, with what each source answered and every problem located in the document.
+- Screens: a YAML document (data sources, a title bar, components with Jinja templates), edited beside a preview drawn by the server at the device's real size, with what each source answered and every problem located in the document. A mashup shows other screens side by side, each view drawing what its screen has for that size.
 - Playlists: screens in order, which any number of displays show in turn, one at each check-in.
 - Schedules: each display usually shows one playlist, and others on chosen weekdays and between times of day, which never overlap; one playlist or screen can be pinned in place of the schedule. It wakes when its refresh interval ends, another playlist takes over, or it falls asleep.
 - Sleep: each device sleeps in windows of the same weekdays and times, showing a sleep screen and waking when they end, which saves its battery.

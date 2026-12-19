@@ -140,7 +140,7 @@ content:
     id: "mashup",
     name: "Side by side",
     summary: "A mashup: other screens in one layout, each with its own data and title bar.",
-    yaml: `# Choose the screen each view shows under Views, beside the preview.
+    yaml: `# Choose the screen each view shows under Views, below the preview.
 mashup:
   layout: 1Lx1R
   views:

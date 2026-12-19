@@ -137,7 +137,7 @@ function Workbench({ screen }: { screen: Screen | undefined }) {
   const palette = model?.palettes.find((candidate) => candidate.id === chosenDisplay?.palette);
 
   // A mashup fills the display.
-  const preview = usePreview(parsed.value, chosenDisplay, chosenDevice?.id, mashup ? undefined : size);
+  const preview = usePreview(parsed.value, chosenDisplay, chosenDevice?.id, mashup ? undefined : size, screen?.id);
 
   const located: Array<Located & { path?: string | undefined }> = useMemo(
     () =>
@@ -179,8 +179,16 @@ function Workbench({ screen }: { screen: Screen | undefined }) {
     mutationFn: () => within(ACT_SECONDS, (options) => client.deleteScreen({ screenId: screen?.id ?? 0 }, options)),
     onSuccess: () => {
       setBaseline({ text, name: name.trim() });
-      // The screen is gone, so its own query is dropped rather than asked again.
-      if (screen) queryClient.removeQueries({ queryKey: screenQuery(screen.id).queryKey });
+      // The screen is gone, so its own query is dropped rather than asked again,
+      // and so are those of the mashups whose views it emptied, which the next
+      // visit reads afresh.
+      if (screen) {
+        queryClient.removeQueries({ queryKey: screenQuery(screen.id).queryKey });
+        for (const mashup of screens ?? []) {
+          if (mashup.shows?.includes(screen.id))
+            queryClient.removeQueries({ queryKey: screenQuery(mashup.id).queryKey });
+        }
+      }
       // The dialog waits on the delete alone; the lists refresh behind it.
       void queryClient.invalidateQueries({ queryKey: screensQuery.queryKey });
       void queryClient.invalidateQueries({ queryKey: playlistsQuery.queryKey });
@@ -252,6 +260,8 @@ function Workbench({ screen }: { screen: Screen | undefined }) {
               <Field label="Start from an example">
                 <OptionCards
                   label="Start from an example"
+                  // Six examples stand in even rows: three a row, six on a wide desk.
+                  className="md:grid-cols-3 2xl:grid-cols-6"
                   options={STARTERS.map((candidate) => ({
                     value: candidate.id,
                     label: candidate.name,
@@ -398,6 +408,7 @@ function Workbench({ screen }: { screen: Screen | undefined }) {
               <MashupPanel
                 mashup={mashup}
                 screens={viewable(screens ?? [], screen?.id)}
+                named={screens ?? []}
                 onChange={(next) => editor.current?.setText(withMashup(text, next))}
               />
             ) : (

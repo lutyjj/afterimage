@@ -33,6 +33,9 @@ describe("a mashup", () => {
     const two = { layout: MashupLayout.LEFT_RIGHT, views: [{ screen: 3 }, {}] };
     expect(showing(two, 1, 5).views).toEqual([{ screen: 3 }, { screen: 5 }]);
     expect(showing(two, 0, undefined).views).toEqual([{}, {}]);
+    // The YAML may list fewer views than the layout has.
+    const short = { layout: MashupLayout.QUARTERS, views: [{ screen: 1 }, {}] };
+    expect(showing(short, 2, 5).views).toEqual([{ screen: 1 }, {}, { screen: 5 }, {}]);
   });
 
   it("offers the screens that are not mashups, but not itself", () => {

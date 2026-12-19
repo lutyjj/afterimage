@@ -8,15 +8,28 @@ import { LAYOUT_NAMES, PLACES, relaid, showing } from "./mashup";
 export function MashupPanel({
   mashup,
   screens,
+  named,
   onChange,
 }: {
   mashup: Mashup;
   /** The screens a view can show. */
   screens: readonly ScreenSummary[];
+  /** Every screen, to name one a view shows but cannot be given again. */
+  named: readonly ScreenSummary[];
   onChange: (next: Mashup) => void;
 }) {
   const choices = screens.map((screen) => ({ value: String(screen.id), label: screen.name }));
   const offered = new Set(choices.map((choice) => choice.value));
+  // A screen a view shows that the list no longer offers: one made a mashup
+  // since, or one deleted.
+  const unavailable = (value: string) => {
+    const screen = named.find((each) => String(each.id) === value);
+    return {
+      value,
+      label: screen ? `${screen.name}, a mashup now` : `Screen ${value}, deleted`,
+      disabled: true,
+    };
+  };
   return (
     <section className="grid min-w-0 gap-3" aria-labelledby="views-title">
       <h3 id="views-title" className="text-sm font-medium">
@@ -43,12 +56,7 @@ export function MashupPanel({
             key={place}
             label={place}
             placeholder="Empty"
-            choices={
-              // A screen the list no longer offers, such as one made a mashup since.
-              value === "" || offered.has(value)
-                ? choices
-                : [...choices, { value, label: `Screen ${value}`, disabled: true }]
-            }
+            choices={value === "" || offered.has(value) ? choices : [...choices, unavailable(value)]}
             value={value}
             onValueChange={(next) => onChange(showing(mashup, index, next === "" ? undefined : Number(next)))}
           />

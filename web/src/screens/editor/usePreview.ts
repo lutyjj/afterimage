@@ -37,15 +37,17 @@ function dataUrl(png: Uint8Array): Promise<string> {
 }
 
 /** Draws `document` on the server, in a view of `size`, a moment after it stops
- * changing. A newer document cancels the drawing of an older one. */
+ * changing; `screenId` is the screen it replaces, if any, so the preview refuses
+ * what saving would. A newer document cancels the drawing of an older one. */
 export function usePreview(
   document: unknown,
   display: Display | undefined,
   deviceId: number | undefined,
   size: ViewSize | undefined,
+  screenId: number | undefined,
 ): Preview {
   const [preview, setPreview] = useState<Preview>({ problems: [], drawing: false, stale: false });
-  const key = JSON.stringify([document, display, deviceId, size]);
+  const key = JSON.stringify([document, display, deviceId, size, screenId]);
 
   useEffect(() => {
     if (document === undefined || !display) return;
@@ -54,7 +56,7 @@ export function usePreview(
       setPreview((current) => ({ ...current, drawing: true }));
       try {
         const output = await client.previewScreen(
-          { document: document as ScreenDocument, display, deviceId, size },
+          { document: document as ScreenDocument, display, deviceId, size, screenId },
           { abortSignal: abort.signal },
         );
         const url = output.image ? await dataUrl(output.image) : undefined;
