@@ -547,6 +547,82 @@ async fn home_assistant_holds_sleep_pins_a_playlist_or_screen_and_sets_the_wake(
     assert_eq!(device(&server, id).await["refreshMinutes"], 30);
 }
 
+/// Serves a PNG of noise, which no PNG encoder compresses, at `/noise.png`.
+async fn noise() -> String {
+    let (width, height) = (480, 400);
+    let mut state: u32 = 0x9e37_79b9;
+    let pixels: Vec<u8> = (0..width * height)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            state.to_le_bytes()[0]
+        })
+        .collect();
+    let mut png = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut png, width, height);
+        encoder.set_color(png::ColorType::Grayscale);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder
+            .write_header()
+            .unwrap()
+            .write_image_data(&pixels)
+            .unwrap();
+    }
+    let app = axum::Router::new().route(
+        "/noise.png",
+        axum::routing::get(move || {
+            let png = png.clone();
+            async move { ([("content-type", "image/png")], png) }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/noise.png", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    url
+}
+
+#[tokio::test]
+async fn an_image_past_the_mqtt_clients_default_packet_size_is_published() {
+    let broker = Broker::start().await;
+    let observer = Observer::start(&broker);
+    let server = start(&broker).await;
+    server.sign_up().await;
+    let (device, key) = server.claim(&mac(1)).await;
+    let url = noise().await;
+    let (status, body) = server
+        .call(
+            "POST",
+            "/manage/screens",
+            Some(
+                json!({ "name": "Noise", "document": { "content": { "image": { "url": url } } } }),
+            ),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let screen = body["screen"]["id"].as_i64().unwrap();
+    let id = device["id"].as_i64().unwrap();
+    let (status, body) = server
+        .call(
+            "PATCH",
+            &format!("/manage/devices/{id}"),
+            Some(json!({ "shows": { "screenId": screen } })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    server.display(&key, &READINGS).await;
+    // rumqttc's default outgoing limit is 10 KiB; the dithered noise is far
+    // past it.
+    observer
+        .wait(IMAGE, |image| {
+            image
+                .as_str()
+                .is_some_and(|png| png.contains("PNG") && png.len() > 20 * 1024)
+        })
+        .await;
+}
+
 #[tokio::test]
 async fn a_press_on_the_button_is_an_event_and_the_image_is_published() {
     let broker = Broker::start().await;

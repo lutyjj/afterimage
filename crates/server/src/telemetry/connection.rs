@@ -37,6 +37,15 @@ const RETIRE: Duration = Duration::from_secs(5);
 /// seen lately, which no check-in announces.
 const OVERDUE_CHECK: Duration = Duration::from_secs(60);
 
+/// The largest packet the client sends: MQTT's own limit. A device's image is
+/// as large as its display takes, which TRMNL's catalogue bounds for only some
+/// models, so a lower limit is the broker's to set; rumqttc's default of 10 KiB
+/// refused many images and dropped the connection with each.
+const MAX_OUTGOING: usize = 268_435_455;
+/// The largest packet the client reads: commands from Home Assistant, which are
+/// a few bytes, as rumqttc's default allows.
+const MAX_INCOMING: usize = 10 * 1024;
+
 /// The client's options for these settings, whose address
 /// [`super::broker_url`] read: a host and a port, and TLS for `mqtts://`.
 pub(super) fn options(settings: &Settings) -> Result<MqttOptions, String> {
@@ -45,6 +54,7 @@ pub(super) fn options(settings: &Settings) -> Result<MqttOptions, String> {
         return Err("must name a host and a port".to_owned());
     };
     let mut options = MqttOptions::new(&settings.topic, host, port);
+    options.set_max_packet_size(MAX_INCOMING, MAX_OUTGOING);
     // rumqttc's own TLS for `mqtts://` would panic: it asks rustls for a
     // process-wide crypto provider, which rustls cannot pick while the build
     // enables both of its providers, and it `expect`s the host's certificate
