@@ -498,30 +498,40 @@ impl Drawing {
         deadline: Instant,
     ) -> BTreeMap<String, Vec<u8>> {
         let mut fetches = tokio::task::JoinSet::new();
-        for (key, url, path) in std::mem::take(&mut resolver.images) {
+        for Wanted {
+            key,
+            url,
+            path,
+            within,
+        } in std::mem::take(&mut resolver.images)
+        {
             let http = self.http.clone();
             fetches.spawn(async move {
                 let bytes = tokio::time::timeout_at(deadline, fetch_image(&http, &url))
                     .await
                     .unwrap_or_else(|_| Err(too_late()));
-                (key, url, path, bytes)
+                (key, url, path, within, bytes)
             });
         }
         let mut images = BTreeMap::new();
         while let Some(joined) = fetches.join_next().await {
-            let Ok((key, url, path, bytes)) = joined else {
+            let Ok((key, url, path, within, bytes)) = joined else {
                 continue;
             };
             match bytes {
                 Ok(bytes) => {
                     images.insert(key, bytes);
                 }
-                Err(message) => resolver.push(Problem {
-                    message: format!("Image {url}: {message}"),
-                    path: Some(path),
-                }),
+                Err(message) => {
+                    resolver.within = within;
+                    resolver.push(Problem {
+                        message: format!("Image {url}: {message}"),
+                        path: Some(path),
+                    });
+                }
             }
         }
+        resolver.within = None;
         images
     }
 }
@@ -578,6 +588,16 @@ fn has_template(text: &str) -> bool {
     text.contains("{{") || text.contains("{%") || text.contains("{#")
 }
 
+/// An image a drawing shows: the key the renderer reads it by, its URL, the
+/// document path that names it, and the name and view path of the screen in a
+/// mashup that first shows it.
+struct Wanted {
+    key: String,
+    url: String,
+    path: String,
+    within: Option<(String, String)>,
+}
+
 /// Resolves a document's templates, collecting problems and the images to fetch,
 /// within the drawing's bounds.
 struct Resolver {
@@ -585,8 +605,8 @@ struct Resolver {
     problems: Vec<Problem>,
     /// Problems beyond [`MAX_PROBLEMS`], counted.
     dropped: usize,
-    /// Key, URL and document path of each distinct image.
-    images: Vec<(String, String, String)>,
+    /// Each distinct image the drawing shows.
+    images: Vec<Wanted>,
     components: usize,
     /// When the drawing must begin its render, if it has a deadline; templates
     /// stop there too.
@@ -763,8 +783,8 @@ impl Resolver {
                 return;
             }
         };
-        if let Some((key, _, _)) = self.images.iter().find(|(_, known, _)| *known == url) {
-            object[member] = Value::String(key.clone());
+        if let Some(known) = self.images.iter().find(|known| known.url == url) {
+            object[member] = Value::String(known.key.clone());
             return;
         }
         if self.images.len() == MAX_IMAGES {
@@ -776,7 +796,12 @@ impl Resolver {
             return;
         }
         let key = format!("image-{}", self.images.len());
-        self.images.push((key.clone(), url, path.to_owned()));
+        self.images.push(Wanted {
+            key: key.clone(),
+            url,
+            path: path.to_owned(),
+            within: self.within.clone(),
+        });
         object[member] = Value::String(key);
     }
 
@@ -1366,7 +1391,7 @@ mod tests {
         let screen = resolver.document(&document, &context! {});
         assert_eq!(screen["titleBar"]["icon"], "image-0");
         assert_eq!(screen["content"]["image"]["url"], "image-1");
-        assert_eq!(resolver.images[1].1, "data:image/png;base64,AA==");
+        assert_eq!(resolver.images[1].url, "data:image/png;base64,AA==");
     }
 
     #[test]

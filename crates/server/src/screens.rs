@@ -5,7 +5,8 @@
 
 use std::sync::Arc;
 
-use sqlx::SqlitePool;
+use serde_json::Value;
+use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::clock::Clock;
 
@@ -21,6 +22,16 @@ pub struct Screen {
     /// JSON in the shape of the model's `ScreenDocument`.
     pub document: String,
     pub updated_at: i64,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("screen storage: {0}")]
+    Storage(#[from] sqlx::Error),
+    /// A mashup's view shows what it cannot, or the screen is shown in another
+    /// mashup's view and cannot become one.
+    #[error("{0}")]
+    Refused(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,15 +73,20 @@ impl Screens {
 
     /// # Errors
     ///
-    /// When storage fails.
+    /// `Refused` for a mashup whose views [`Screens::refusal`] refuses;
+    /// otherwise when storage fails.
     pub async fn create(
         &self,
         account_id: i64,
         name: &str,
         document: &str,
-    ) -> Result<Screen, sqlx::Error> {
+    ) -> Result<Screen, Error> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        if let Some(reason) = refusal(&mut tx, account_id, None, document).await? {
+            return Err(Error::Refused(reason));
+        }
         let now = self.clock.now();
-        sqlx::query_as!(
+        let screen = sqlx::query_as!(
             Screen,
             "INSERT INTO screens (account_id, name, document, updated_at) VALUES (?, ?, ?, ?)
              RETURNING id AS \"id!\", name, document, updated_at",
@@ -79,8 +95,29 @@ impl Screens {
             document,
             now
         )
-        .fetch_one(&self.pool)
-        .await
+        .fetch_one(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(screen)
+    }
+
+    /// Why `document` cannot be saved, for the screen `this` when it replaces
+    /// one, as `create` and `update` check it: a mashup's view shows the mashup
+    /// itself, a screen the account does not have, or a mashup; or `this` is
+    /// shown in another mashup's view, so it cannot become a mashup. `None`
+    /// when nothing stands in the way.
+    ///
+    /// # Errors
+    ///
+    /// When storage fails.
+    pub async fn refusal(
+        &self,
+        account_id: i64,
+        this: Option<i64>,
+        document: &str,
+    ) -> Result<Option<String>, sqlx::Error> {
+        let mut connection = self.pool.acquire().await?;
+        refusal(&mut connection, account_id, this, document).await
     }
 
     /// The account's screen; `None` when it has no such screen.
@@ -101,16 +138,21 @@ impl Screens {
 
     /// # Errors
     ///
-    /// When storage fails.
+    /// `Refused` for a document [`Screens::refusal`] refuses; otherwise when
+    /// storage fails.
     pub async fn update(
         &self,
         account_id: i64,
         id: i64,
         name: &str,
         document: &str,
-    ) -> Result<Option<Screen>, sqlx::Error> {
+    ) -> Result<Option<Screen>, Error> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        if let Some(reason) = refusal(&mut tx, account_id, Some(id), document).await? {
+            return Err(Error::Refused(reason));
+        }
         let now = self.clock.now();
-        sqlx::query_as!(
+        let screen = sqlx::query_as!(
             Screen,
             "UPDATE screens SET name = ?, document = ?, updated_at = ?
              WHERE id = ? AND account_id = ?
@@ -121,8 +163,10 @@ impl Screens {
             id,
             account_id
         )
-        .fetch_optional(&self.pool)
-        .await
+        .fetch_optional(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(screen)
     }
 
     /// Deletes the screen, and with it its place in every playlist and in every
@@ -179,6 +223,68 @@ impl Screens {
         tx.commit().await?;
         Ok(deleted.rows_affected() == 1)
     }
+}
+
+/// What [`Screens::refusal`] answers, read on `connection`, so a write can check
+/// inside its own transaction.
+async fn refusal(
+    connection: &mut SqliteConnection,
+    account_id: i64,
+    this: Option<i64>,
+    document: &str,
+) -> Result<Option<String>, sqlx::Error> {
+    let document: Value = serde_json::from_str(document).unwrap_or(Value::Null);
+    let Some(views) = document.pointer("/mashup/views").and_then(Value::as_array) else {
+        return Ok(None);
+    };
+    for (index, view) in views.iter().enumerate() {
+        let Some(id) = view.get("screen").and_then(Value::as_i64) else {
+            continue;
+        };
+        let place = index + 1;
+        if Some(id) == this {
+            return Ok(Some(format!("View {place} shows the mashup itself.")));
+        }
+        let shown = sqlx::query!(
+            r#"SELECT name, json_extract(document, '$.mashup') IS NOT NULL AS "mashup!: bool"
+               FROM screens WHERE id = ? AND account_id = ?"#,
+            id,
+            account_id
+        )
+        .fetch_optional(&mut *connection)
+        .await?;
+        match shown {
+            None => {
+                return Ok(Some(format!(
+                    "View {place} shows screen {id}, which does not exist."
+                )));
+            }
+            Some(shown) if shown.mashup => {
+                return Ok(Some(format!(
+                    "View {place} shows {}, a mashup: a view shows a screen that is not one.",
+                    shown.name
+                )));
+            }
+            Some(_) => {}
+        }
+    }
+    if let Some(this) = this {
+        let showing = sqlx::query_scalar!(
+            r#"SELECT screens.name AS "name!" FROM screens, json_each(screens.document, '$.mashup.views') AS view
+               WHERE screens.account_id = ? AND json_extract(view.value, '$.screen') = ?
+               LIMIT 1"#,
+            account_id,
+            this
+        )
+        .fetch_optional(&mut *connection)
+        .await?;
+        if let Some(name) = showing {
+            return Ok(Some(format!(
+                "{name} shows this screen in a view, so it cannot become a mashup: a view shows a screen that is not one."
+            )));
+        }
+    }
+    Ok(None)
 }
 
 /// A mashup's document with every view that shows `screen` left empty; `None`

@@ -6,50 +6,23 @@ use afterimage_management_api::server::Extension;
 use afterimage_management_api::{error, input, model, output};
 use afterimage_render_typst::{Layout, ViewSize};
 
-use super::{Caller, Shared, State, internal, invalid, wire};
+use super::{Caller, Shared, internal, invalid, wire};
 use crate::drawing::Drawable;
-use crate::screens::TEMPLATE_NAMES;
+use crate::screens::{self, TEMPLATE_NAMES};
 use crate::{drawing, showing};
 
-/// Why a document was not taken: it says something the model's shapes cannot
-/// refuse, or storage failed while it was checked.
-enum Refusal {
-    Invalid(error::ValidationException),
-    Internal(error::InternalFailure),
-}
-
-impl From<error::ValidationException> for Refusal {
-    fn from(error: error::ValidationException) -> Self {
-        Self::Invalid(error)
-    }
-}
-
-impl Refusal {
-    fn answer<E: From<error::ValidationException> + From<error::InternalFailure>>(self) -> E {
-        match self {
-            Self::Invalid(error) => error.into(),
-            Self::Internal(error) => error.into(),
-        }
-    }
-}
-
 /// Refuses a screen without content, and a mashup with anything besides its
-/// views, with as many views as its layout has, or with a view that shows a
-/// screen the account does not have, a mashup, or the mashup itself (`this`,
-/// the screen the document replaces).
-async fn check(
-    state: &State,
-    account_id: i64,
-    this: Option<i64>,
-    document: &model::ScreenDocument,
-) -> Result<(), Refusal> {
+/// views or with as many views as its layout does not have. Which screens a
+/// mashup's views may show is the store's to check, in the transaction that
+/// writes it.
+fn check(document: &model::ScreenDocument) -> Result<(), error::ValidationException> {
     let Some(mashup) = &document.mashup else {
         if document.content.is_none() {
-            return Err(
-                invalid("A screen has `content`, unless it is a mashup.".to_owned()).into(),
-            );
+            return Err(invalid(
+                "A screen has `content`, unless it is a mashup.".to_owned(),
+            ));
         }
-        return Ok(check_sources(document)?);
+        return check_sources(document);
     };
     let own = document.sources.is_some()
         || document.title_bar.is_some()
@@ -60,52 +33,41 @@ async fn check(
     if own {
         return Err(invalid(
             "A mashup has `mashup` and nothing else: each of its views draws another screen, with that screen's data sources, title bar and content.".to_owned(),
-        )
-        .into());
+        ));
     }
     let name = mashup.layout.as_str();
-    let layout = Layout::named(name).ok_or_else(|| {
-        Refusal::Internal(internal(&format!("the renderer has no layout {name}")))
-    })?;
-    let views = mashup.views.inner();
-    if views.len() != layout.places.len() {
+    // The model's layouts are the renderer's, as a test below holds.
+    let places = Layout::named(name).map_or(0, |layout| layout.places.len());
+    let views = mashup.views.inner().len();
+    if views != places {
         return Err(invalid(format!(
-            "The layout {name} has {} views, not {}.",
-            layout.places.len(),
-            views.len()
-        ))
-        .into());
-    }
-    for (index, view) in views.iter().enumerate() {
-        let Some(id) = view.screen.as_ref().map(|id| *id.inner()) else {
-            continue;
-        };
-        let place = index + 1;
-        if Some(id) == this {
-            return Err(invalid(format!("View {place} shows the mashup itself.")).into());
-        }
-        let screen = state
-            .screens
-            .get(account_id, id)
-            .await
-            .map_err(|error| Refusal::Internal(internal(&error)))?;
-        let Some(screen) = screen else {
-            return Err(invalid(format!(
-                "View {place} shows screen {id}, which does not exist."
-            ))
-            .into());
-        };
-        let shown: serde_json::Value = serde_json::from_str(&screen.document)
-            .map_err(|error| Refusal::Internal(internal(&error)))?;
-        if shown.get("mashup").is_some() {
-            return Err(invalid(format!(
-                "View {place} shows {}, a mashup: a view shows a screen that is not one.",
-                screen.name
-            ))
-            .into());
-        }
+            "The layout {name} has {places} views, not {views}."
+        )));
     }
     Ok(())
+}
+
+/// A refusal of the store's is the caller's mistake.
+fn stored<T>(result: Result<T, screens::Error>) -> Result<T, Failure> {
+    result.map_err(|error| match error {
+        screens::Error::Refused(reason) => Failure::Invalid(invalid(reason)),
+        screens::Error::Storage(error) => Failure::Internal(internal(&error)),
+    })
+}
+
+/// A refused document, or a storage failure, as each operation's error.
+enum Failure {
+    Invalid(error::ValidationException),
+    Internal(error::InternalFailure),
+}
+
+impl Failure {
+    fn answer<E: From<error::ValidationException> + From<error::InternalFailure>>(self) -> E {
+        match self {
+            Self::Invalid(error) => error.into(),
+            Self::Internal(error) => error.into(),
+        }
+    }
 }
 
 /// Refuses a data source named like something templates already read, and one
@@ -164,15 +126,15 @@ pub async fn create_screen(
     Extension(state): Shared,
     caller: Caller,
 ) -> Result<output::CreateScreenOutput, error::CreateScreenError> {
-    check(&state, caller.account.id, None, &input.document)
-        .await
-        .map_err(Refusal::answer::<error::CreateScreenError>)?;
+    check(&input.document)?;
     let document = wire::stored_document(&input.document)?;
-    let screen = state
-        .screens
-        .create(caller.account.id, input.name.as_str(), &document)
-        .await
-        .map_err(|error| internal(&error))?;
+    let screen = stored(
+        state
+            .screens
+            .create(caller.account.id, input.name.as_str(), &document)
+            .await,
+    )
+    .map_err(Failure::answer::<error::CreateScreenError>)?;
     // Screens are options of each device's "Showing" control.
     state.telemetry.options_changed();
     Ok(output::CreateScreenOutput {
@@ -201,22 +163,21 @@ pub async fn update_screen(
     Extension(state): Shared,
     caller: Caller,
 ) -> Result<output::UpdateScreenOutput, error::UpdateScreenError> {
-    let this = *input.screen_id.inner();
-    check(&state, caller.account.id, Some(this), &input.document)
-        .await
-        .map_err(Refusal::answer::<error::UpdateScreenError>)?;
+    check(&input.document)?;
     let document = wire::stored_document(&input.document)?;
-    let screen = state
-        .screens
-        .update(
-            caller.account.id,
-            *input.screen_id.inner(),
-            input.name.as_str(),
-            &document,
-        )
-        .await
-        .map_err(|error| internal(&error))?
-        .ok_or_else(not_found)?;
+    let screen = stored(
+        state
+            .screens
+            .update(
+                caller.account.id,
+                *input.screen_id.inner(),
+                input.name.as_str(),
+                &document,
+            )
+            .await,
+    )
+    .map_err(Failure::answer::<error::UpdateScreenError>)?
+    .ok_or_else(not_found)?;
     // Screens are options of each device's "Showing" control.
     state.telemetry.options_changed();
     Ok(output::UpdateScreenOutput {
@@ -247,9 +208,7 @@ pub async fn preview_screen(
     Extension(state): Shared,
     caller: Caller,
 ) -> Result<output::PreviewScreenOutput, error::PreviewScreenError> {
-    check(&state, caller.account.id, None, &input.document)
-        .await
-        .map_err(Refusal::answer::<error::PreviewScreenError>)?;
+    check(&input.document)?;
     let size = match input.size {
         None | Some(model::ViewSize::Full) => ViewSize::Full,
         Some(model::ViewSize::HalfVertical) => ViewSize::HalfVertical,
@@ -277,11 +236,20 @@ pub async fn preview_screen(
         }
         None => "Preview".to_owned(),
     };
+    let stored_document = wire::stored_document(&input.document)?;
+    let this = input.screen_id.as_ref().map(|id| *id.inner());
+    let refused = state
+        .screens
+        .refusal(caller.account.id, this, &stored_document)
+        .await
+        .map_err(|error| internal(&error))?;
+    if let Some(reason) = refused {
+        return Err(invalid(reason).into());
+    }
     let document: serde_json::Value =
-        serde_json::from_str(&wire::stored_document(&input.document)?)
-            .map_err(|error| internal(&error))?;
+        serde_json::from_str(&stored_document).map_err(|error| internal(&error))?;
     let drawable = if input.document.mashup.is_some() {
-        showing::drawable(&state.screens, caller.account.id, document)
+        showing::prepared(&state.screens, caller.account.id, document)
             .await
             .map_err(|error| internal(&error))?
     } else {

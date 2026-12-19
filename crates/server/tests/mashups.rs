@@ -228,14 +228,68 @@ async fn a_mashup_shows_only_the_accounts_screens_that_are_not_mashups() {
         let (status, body) = create(&server, "Refused", document).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{case}: {body}");
     }
+    // A screen made a mashup cannot show itself, and the preview refuses what
+    // saving would. No mashup shows this one, so only that rule refuses it.
+    let alone = screen(&server, "Alone", quoting(&url, "alone")).await;
+    let itself = mashup("1Lx1R", &[Some(alone), None]);
     let (status, body) = server
         .call(
             "PUT",
-            &format!("/manage/screens/{both}"),
-            Some(json!({ "name": "Both", "document": mashup("1Lx1R", &[Some(left), Some(both)]) })),
+            &format!("/manage/screens/{alone}"),
+            Some(json!({ "name": "Alone", "document": itself })),
         )
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "itself: {body}");
+    let (status, body) = preview(&server, json!({ "document": itself, "screenId": alone })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "itself, previewed: {body}");
+}
+
+#[tokio::test]
+async fn a_screen_a_mashup_shows_cannot_become_a_mashup() {
+    let url = names().await;
+    let server = start().await;
+    server.sign_up().await;
+    let left = screen(&server, "Left", quoting(&url, "left")).await;
+    let right = screen(&server, "Right", quoting(&url, "right")).await;
+    screen(&server, "Both", mashup("1Lx1R", &[Some(left), None])).await;
+    let (status, body) = server
+        .call(
+            "PUT",
+            &format!("/manage/screens/{left}"),
+            Some(json!({ "name": "Left", "document": mashup("1Lx1R", &[Some(right), None]) })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(
+        body["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("Both shows this screen"),
+        "{body}"
+    );
+}
+
+#[tokio::test]
+async fn an_image_that_fails_in_a_view_names_its_screen_and_points_at_the_view() {
+    let url = names().await;
+    let server = start().await;
+    server.sign_up().await;
+    let picture = json!({ "content": { "image": { "url": format!("{url}/down") } } });
+    let picture = screen(&server, "Picture", picture).await;
+    let (status, body) = preview(
+        &server,
+        json!({ "document": mashup("1Lx1R", &[Some(picture), None]) }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(paths(&body), ["/mashup/views/0"], "{body}");
+    assert!(
+        body["problems"][0]["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("Picture: Image "),
+        "{body}"
+    );
 }
 
 #[tokio::test]

@@ -740,7 +740,8 @@ operation GetScreen {
 }
 
 /// Replaces the screen's name and document. Every device that shows it shows the
-/// new document from its next check-in.
+/// new document from its next check-in. A screen another mashup shows cannot
+/// become a mashup.
 @idempotent
 @http(method: "PUT", uri: "/manage/screens/{screenId}")
 @optionalAuth
@@ -803,6 +804,11 @@ operation PreviewScreen {
         /// The device whose name and size templates read; absent reads the
         /// display model's size and the name "Preview".
         deviceId: Id
+
+        /// The screen the document is to replace, if any, so the preview refuses
+        /// what saving would: a mashup that shows itself, or a screen another
+        /// mashup shows that would become a mashup.
+        screenId: Id
 
         /// The view to draw a screen in: `full`, the default, fills the display;
         /// another size draws it as the first view of a mashup of views that size,

@@ -143,7 +143,7 @@ A mashup is a screen whose document holds only `mashup`: a layout and the screen
 
 - Layouts are TRMNL's: `1Lx1R`, `1Tx1B`, `1Lx2R`, `2Lx1R`, `2Tx1B`, `1Tx2B` and `2x2`. The renderer's table of places matches the model's enum, which a test checks.
 - Each view draws its screen from that screen's own data sources, inside a frame and over a compact title bar.
-- A view shows one of the account's screens that is not a mashup, so a mashup never draws itself. Deleting a screen empties its views.
+- A view shows one of the account's screens that is not a mashup, so a mashup never draws itself. The store checks this in the transaction that saves the mashup, and refuses to make a mashup of a screen another mashup shows. Deleting a screen empties its views.
 - One drawing covers every view: its fetches run at once, and the limits below hold for the whole mashup.
 
 ### Playlists

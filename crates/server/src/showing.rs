@@ -266,7 +266,7 @@ async fn drawn_screen(
     };
     let (model, palette) = display(device);
     let document: Value = serde_json::from_str(&screen.document).unwrap_or(Value::Null);
-    let drawable = drawable(screens, device.account_id, document).await?;
+    let drawable = prepared(screens, device.account_id, document).await?;
     let drawn = drawing
         .draw(drawable, &context(&device.name, model), model, palette, now)
         .await;
@@ -286,7 +286,7 @@ async fn drawn_screen(
 /// # Errors
 ///
 /// When storage fails.
-pub async fn drawable(
+pub async fn prepared(
     screens: &Screens,
     account_id: i64,
     document: Value,
