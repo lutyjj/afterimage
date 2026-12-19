@@ -148,6 +148,16 @@ impl Screens {
         document: &str,
     ) -> Result<Option<Screen>, Error> {
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let found = sqlx::query_scalar!(
+            "SELECT id FROM screens WHERE id = ? AND account_id = ?",
+            id,
+            account_id
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        if found.is_none() {
+            return Ok(None);
+        }
         if let Some(reason) = refusal(&mut tx, account_id, Some(id), document).await? {
             return Err(Error::Refused(reason));
         }

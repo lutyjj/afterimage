@@ -242,6 +242,15 @@ async fn a_mashup_shows_only_the_accounts_screens_that_are_not_mashups() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "itself: {body}");
     let (status, body) = preview(&server, json!({ "document": itself, "screenId": alone })).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "itself, previewed: {body}");
+    // A screen that does not exist is not found, whatever its document says.
+    let (status, body) = server
+        .call(
+            "PUT",
+            "/manage/screens/999",
+            Some(json!({ "name": "Gone", "document": mashup("1Lx1R", &[Some(999), None]) })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
 }
 
 #[tokio::test]
