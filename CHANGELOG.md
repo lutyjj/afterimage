@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.1.5](https://github.com/lutyjj/afterimage/compare/v0.1.4...v0.1.5) (2026-12-19)
+
+
+### Features
+
+* draw other screens side by side in mashups ([32c0c96](https://github.com/lutyjj/afterimage/commit/32c0c961b7b83a98e719d0ee570c4f1546066178))
+* **web:** edit a mashup's views and preview a screen at a view size ([3afb4fe](https://github.com/lutyjj/afterimage/commit/3afb4fe3aae0c4466f9d2dec74605af9d5575548))
+
+
+### Bug Fixes
+
+* answer NotFound for a missing screen before checking its mashup ([0a67d1a](https://github.com/lutyjj/afterimage/commit/0a67d1a6025efe6da9a9c15f8faab97b29bffb38))
+* check a mashup's views in the transaction that saves it ([62f8502](https://github.com/lutyjj/afterimage/commit/62f8502176623202d943c23af5a55903b4cd0ec2))
+* **telemetry:** publish display images past 10 KiB over MQTT ([5ebc9ea](https://github.com/lutyjj/afterimage/commit/5ebc9ea0e20f820e3be3e9e8b756671f546756b4))
+* **web:** name a view's screen as the YAML wrote it ([546e335](https://github.com/lutyjj/afterimage/commit/546e335e91872cc298114ec1c21460e49c91321a))
+* **web:** name a view's screen by what it is when the picker cannot offer it ([1ca1a7c](https://github.com/lutyjj/afterimage/commit/1ca1a7c686a18d2d378a69454527383d9a2f760a))
+* **web:** pick a view's screen whatever the YAML lists, and reread mashups after a delete ([5dc6173](https://github.com/lutyjj/afterimage/commit/5dc6173b1d1c15878c4a18f58d6036a361e5dea9))
+
 ## [0.1.4](https://github.com/lutyjj/afterimage/compare/v0.1.3...v0.1.4) (2026-11-19)
 
 
