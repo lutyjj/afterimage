@@ -349,6 +349,7 @@ mod tests {
         let screen = |id: i64, name: &str| Summary {
             id,
             name: name.to_owned(),
+            views: None,
             updated_at: 0,
         };
         let playlist = |id: i64, name: &str| Playlist {

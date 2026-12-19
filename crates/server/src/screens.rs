@@ -1,5 +1,7 @@
 //! An account's screens. A document is stored as the JSON of the model's
 //! `ScreenDocument`; the management API converts it, and the renderer reads it.
+//! A mashup's document names the screens its views show, and deleting a screen
+//! empties those views.
 
 use std::sync::Arc;
 
@@ -25,6 +27,9 @@ pub struct Screen {
 pub struct Summary {
     pub id: i64,
     pub name: String,
+    /// A mashup's views, as the JSON its document holds; `None` for a screen
+    /// that is not a mashup.
+    pub views: Option<String>,
     pub updated_at: i64,
 }
 
@@ -47,7 +52,8 @@ impl Screens {
     pub async fn list(&self, account_id: i64) -> Result<Vec<Summary>, sqlx::Error> {
         sqlx::query_as!(
             Summary,
-            "SELECT id, name, updated_at FROM screens WHERE account_id = ? ORDER BY name, id",
+            r#"SELECT id, name, json_extract(document, '$.mashup.views') AS "views?: String", updated_at
+             FROM screens WHERE account_id = ? ORDER BY name, id"#,
             account_id
         )
         .fetch_all(&self.pool)
@@ -119,10 +125,10 @@ impl Screens {
         .await
     }
 
-    /// Deletes the screen, and with it its place in every playlist; a device
-    /// that slept on it shows the server's own sleep screen instead, and one
-    /// pinned on it goes back to its schedule. `false` when the account has no
-    /// such screen.
+    /// Deletes the screen, and with it its place in every playlist and in every
+    /// mashup's views, which are left empty; a device that slept on it shows the
+    /// server's own sleep screen instead, and one pinned on it goes back to its
+    /// schedule. `false` when the account has no such screen.
     ///
     /// # Errors
     ///
@@ -147,7 +153,64 @@ impl Screens {
         )
         .execute(&mut *tx)
         .await?;
+        if deleted.rows_affected() == 1 {
+            let mashups = sqlx::query!(
+                r#"SELECT id AS "id!", document FROM screens
+                   WHERE account_id = ? AND json_extract(document, '$.mashup') IS NOT NULL"#,
+                account_id
+            )
+            .fetch_all(&mut *tx)
+            .await?;
+            let now = self.clock.now();
+            for mashup in mashups {
+                let Some(document) = without_screen(&mashup.document, id) else {
+                    continue;
+                };
+                sqlx::query!(
+                    "UPDATE screens SET document = ?, updated_at = ? WHERE id = ?",
+                    document,
+                    now,
+                    mashup.id
+                )
+                .execute(&mut *tx)
+                .await?;
+            }
+        }
         tx.commit().await?;
         Ok(deleted.rows_affected() == 1)
+    }
+}
+
+/// A mashup's document with every view that shows `screen` left empty; `None`
+/// when none shows it.
+fn without_screen(document: &str, screen: i64) -> Option<String> {
+    let mut document: serde_json::Value = serde_json::from_str(document).ok()?;
+    let views = document.pointer_mut("/mashup/views")?.as_array_mut()?;
+    let mut emptied = false;
+    for view in views
+        .iter_mut()
+        .filter_map(serde_json::Value::as_object_mut)
+    {
+        if view.get("screen").and_then(serde_json::Value::as_i64) == Some(screen) {
+            view.remove("screen");
+            emptied = true;
+        }
+    }
+    emptied.then(|| document.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::without_screen;
+
+    #[test]
+    fn deleting_a_screen_empties_each_view_that_shows_it() {
+        let mashup =
+            r#"{"mashup":{"layout":"2x2","views":[{"screen":3},{"screen":4},{},{"screen":3}]}}"#;
+        assert_eq!(
+            without_screen(mashup, 3).as_deref(),
+            Some(r#"{"mashup":{"layout":"2x2","views":[{},{"screen":4},{},{}]}}"#)
+        );
+        assert_eq!(without_screen(mashup, 5), None);
     }
 }

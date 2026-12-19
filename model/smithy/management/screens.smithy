@@ -29,16 +29,89 @@ string Identifier
 /// What a screen shows and where its data comes from. Members are the names of
 /// the shapes below, so the document reads the same as JSON, as YAML and in the
 /// API.
+///
+/// A screen draws `content` from its data sources, under its title bar. A mashup
+/// draws other screens side by side instead, and has `mashup` and nothing else.
 @serde(serialize: true, deserialize: true)
 structure ScreenDocument {
     /// HTTP requests whose JSON answers the templates read by name.
     sources: Sources
 
-    /// The bar along the bottom of the screen.
+    /// The bar along the bottom of the screen, or of its view in a mashup.
     titleBar: TitleBar
 
-    @required
+    /// What the screen shows, and what a view of a mashup shows of it when the
+    /// screen has nothing for that view's size. Every screen but a mashup has it.
     content: Component
+
+    /// What a view of a mashup half the screen's width and all its height shows.
+    halfVertical: Component
+
+    /// What a view of a mashup all the screen's width and half its height shows.
+    halfHorizontal: Component
+
+    /// What a view of a mashup half the screen's width and half its height shows.
+    quadrant: Component
+
+    mashup: Mashup
+}
+
+/// Other screens side by side, each in a view of the layout under its own title
+/// bar. A view draws its screen's content for the view's size from the screen's
+/// own data sources, so a screen shows the same data alone and in a mashup.
+structure Mashup {
+    @required
+    layout: MashupLayout
+
+    /// One for each view of the layout, in the order its name reads: `2Lx1R` is
+    /// the top left, the bottom left, then the right, and `2x2` reads like a page.
+    @required
+    views: MashupViews
+}
+
+/// How a mashup arranges its views, named as TRMNL names its layouts: `L`, `R`,
+/// `T` and `B` are left, right, top and bottom.
+enum MashupLayout {
+    /// Two views side by side, each half the width.
+    LEFT_RIGHT = "1Lx1R"
+
+    /// Two views one above the other, each half the height.
+    TOP_BOTTOM = "1Tx1B"
+
+    /// One view down the left half, and two quarters down the right.
+    LEFT_TWO_RIGHT = "1Lx2R"
+
+    /// Two quarters down the left half, and one view down the right.
+    TWO_LEFT_RIGHT = "2Lx1R"
+
+    /// Two quarters across the top half, and one view across the bottom.
+    TWO_TOP_BOTTOM = "2Tx1B"
+
+    /// One view across the top half, and two quarters across the bottom.
+    TOP_TWO_BOTTOM = "1Tx2B"
+
+    /// Four quarters.
+    QUARTERS = "2x2"
+}
+
+@length(min: 2, max: 4)
+list MashupViews {
+    member: MashupView
+}
+
+structure MashupView {
+    /// The screen it shows, one of the account's that is not a mashup; absent
+    /// leaves the view empty, as deleting that screen does.
+    screen: Id
+}
+
+/// The size of the view a screen is drawn in: the whole screen, or one of the
+/// sizes a view of a mashup takes.
+enum ViewSize {
+    FULL = "full"
+    HALF_VERTICAL = "halfVertical"
+    HALF_HORIZONTAL = "halfHorizontal"
+    QUADRANT = "quadrant"
 }
 
 @length(max: 8)
@@ -594,8 +667,17 @@ structure ScreenSummary {
     @required
     name: ScreenName
 
+    /// The screens a mashup shows, in the order of its views; absent for a screen
+    /// that is not a mashup.
+    shows: MashupScreens
+
     @required
     updatedAt: Instant
+}
+
+@length(max: 4)
+list MashupScreens {
+    member: Id
 }
 
 list ScreenSummaries {
@@ -616,7 +698,7 @@ operation ListScreens {
 
 /// Saves a new screen. A document that cannot be drawn is still saved, so draw it
 /// with `PreviewScreen` first: a device whose screen fails stays on its last
-/// image.
+/// image. A mashup's views show the account's screens that are not mashups.
 @http(method: "POST", uri: "/manage/screens", code: 201)
 @optionalAuth
 @tags(["mcp"])
@@ -687,8 +769,8 @@ operation UpdateScreen {
 }
 
 /// Deletes the screen and takes it out of every playlist; a device that slept on
-/// it shows the server's own sleep screen instead, and one it was pinned on goes
-/// back to its schedule.
+/// it shows the server's own sleep screen instead, one it was pinned on goes back
+/// to its schedule, and the views of mashups that showed it are left empty.
 @idempotent
 @http(method: "DELETE", uri: "/manage/screens/{screenId}", code: 204)
 @optionalAuth
@@ -721,6 +803,11 @@ operation PreviewScreen {
         /// The device whose name and size templates read; absent reads the
         /// display model's size and the name "Preview".
         deviceId: Id
+
+        /// The view to draw a screen in: `full`, the default, fills the display;
+        /// another size draws it as the first view of a mashup of views that size,
+        /// the others empty. A mashup fills the display and takes no size.
+        size: ViewSize
     }
 
     output := {
@@ -761,6 +848,7 @@ structure Problem {
     @required
     message: String
 
-    /// Where in the document, as a JSON Pointer such as `/content/column/children/0`.
+    /// Where in the document, as a JSON Pointer such as `/content/column/children/0`;
+    /// in a mashup, the view whose screen it arose in, such as `/mashup/views/1`.
     path: String
 }

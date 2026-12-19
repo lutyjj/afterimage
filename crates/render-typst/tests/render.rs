@@ -55,6 +55,83 @@ fn render(screen: &Value, model: &str, palette: &str) -> Vec<u8> {
     image.bytes
 }
 
+fn mashup(layout: &str, views: &Value) -> Value {
+    json!({ "mashup": { "layout": layout, "views": views } })
+}
+
+/// Whether any pixel in the rectangle from `(left, top)` to `(right, bottom)`,
+/// exclusive, is other than white.
+fn inked_within(bytes: &[u8], left: usize, top: usize, right: usize, bottom: usize) -> bool {
+    pixels(bytes)[top..bottom].iter().any(|row| {
+        row[left..right]
+            .iter()
+            .any(|pixel| *pixel != [255, 255, 255])
+    })
+}
+
+#[test]
+fn a_mashup_draws_each_screen_in_its_view_and_frames_an_empty_one() {
+    // On an 800 by 480 display with a 10-pixel gap, the two views of 1Lx1R are
+    // 385 pixels wide: the left from x 10, the right from x 405, both from y 10
+    // to 470.
+    let left = json!({
+        "titleBar": { "title": "Left" },
+        "content": { "value": { "text": "42", "size": "xxlarge", "fit": false, "tabular": false } }
+    });
+    let bytes = render(&mashup("1Lx1R", &json!([left, null])), "og_plus", "gray-4");
+    let info = info(&bytes);
+    assert_eq!((info.width, info.height), (800, 480));
+    assert!(
+        inked_within(&bytes, 20, 20, 385, 420),
+        "the left view's content"
+    );
+    assert!(
+        inked_within(&bytes, 20, 430, 385, 468),
+        "the left view's title bar"
+    );
+    assert!(
+        !inked_within(&bytes, 412, 18, 783, 462),
+        "nothing inside the empty view"
+    );
+    assert!(
+        inked_within(&bytes, 405, 40, 407, 440),
+        "the empty view's frame"
+    );
+    assert!(
+        !inked_within(&bytes, 396, 40, 404, 440),
+        "the gap between the views"
+    );
+}
+
+#[test]
+fn every_layout_draws_on_one_and_two_bit_displays() {
+    let view = json!({ "titleBar": { "title": "View" }, "content": { "title": { "text": "Text", "size": "base" } } });
+    for layout in afterimage_render_typst::LAYOUTS {
+        let views: Vec<Value> = layout.places.iter().map(|_| view.clone()).collect();
+        for (model, palette) in [("og_png", "bw"), ("og_plus", "gray-4"), ("v2", "gray-16")] {
+            render(
+                &mashup(layout.name, &Value::from(views.clone())),
+                model,
+                palette,
+            );
+        }
+    }
+}
+
+#[test]
+fn a_mashup_of_an_unknown_layout_is_not_drawn() {
+    let catalog = Catalog::get();
+    let error = Renderer::new()
+        .render(
+            &mashup("3x3", &json!([])),
+            &BTreeMap::new(),
+            catalog.model("og_plus").unwrap(),
+            catalog.palette("gray-4").unwrap(),
+        )
+        .unwrap_err();
+    assert!(matches!(error, afterimage_render_typst::Error::UnknownLayout(name) if name == "3x3"));
+}
+
 fn info(bytes: &[u8]) -> png::Info<'static> {
     png::Decoder::new(std::io::Cursor::new(bytes.to_vec()))
         .read_info()

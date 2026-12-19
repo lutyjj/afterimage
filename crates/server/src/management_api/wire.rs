@@ -333,9 +333,27 @@ pub fn screen(screen: Screen) -> Result<model::Screen, InternalFailure> {
 }
 
 pub fn summary(screen: Summary) -> Result<model::ScreenSummary, InternalFailure> {
+    #[derive(serde::Deserialize)]
+    struct View {
+        screen: Option<i64>,
+    }
+    let shows = match screen.views {
+        Some(views) => {
+            let views: Vec<View> =
+                serde_json::from_str(&views).map_err(|error| super::internal(&error))?;
+            let ids = views
+                .into_iter()
+                .filter_map(|view| view.screen)
+                .map(fit)
+                .collect::<Result<Vec<_>, _>>()?;
+            Some(fit(ids)?)
+        }
+        None => None,
+    };
     Ok(model::ScreenSummary {
         id: fit(screen.id)?,
         name: fit(screen.name)?,
+        shows,
         updated_at: DateTime::from_secs(screen.updated_at),
     })
 }

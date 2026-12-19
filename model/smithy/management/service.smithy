@@ -45,7 +45,11 @@ use smithy.framework#ValidationException
 /// A screen is a document of components that templates fill from data sources.
 /// `PreviewScreen` draws a document on a display and answers the image, what each
 /// source returned and every problem, so a document is checked before
-/// `CreateScreen` or `UpdateScreen` saves it. A playlist (`CreatePlaylist`) is
+/// `CreateScreen` or `UpdateScreen` saves it. A mashup is a screen whose
+/// document holds only `mashup`: other screens side by side, each in a view
+/// under its own title bar. A screen can hold `halfVertical`, `halfHorizontal`
+/// or `quadrant` content for views of those sizes, which `PreviewScreen` draws
+/// with `size`; a view without its own shows `content`. A playlist (`CreatePlaylist`) is
 /// screens shown in turn, and any number of devices show it. A device's schedule
 /// (`SetSchedule`) names the playlist it usually shows and the slots of days and
 /// times, in the server's time zone (`GetServer`, which also names the secrets

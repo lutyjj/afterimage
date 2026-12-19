@@ -11,12 +11,12 @@
 //! way to the server's own, which says when the device wakes, so a daytime
 //! image does not stand all night.
 
-use afterimage_render_typst::Renderer;
+use afterimage_render_typst::{Layout, Renderer, ViewSize};
 use afterimage_trmnl::catalog::{Catalog, Model, Palette};
 use serde_json::{Value, json};
 
 use crate::devices::{Device, Devices, Position, Showing, Shows, Step};
-use crate::drawing::{self, Drawing, Problem};
+use crate::drawing::{self, Drawable, Drawing, Problem, View};
 use crate::images::Images;
 use crate::playlists::{Playlist, Playlists};
 use crate::schedule;
@@ -266,14 +266,9 @@ async fn drawn_screen(
     };
     let (model, palette) = display(device);
     let document: Value = serde_json::from_str(&screen.document).unwrap_or(Value::Null);
+    let drawable = drawable(screens, device.account_id, document).await?;
     let drawn = drawing
-        .draw(
-            &document,
-            &context(&device.name, model),
-            model,
-            palette,
-            now,
-        )
+        .draw(drawable, &context(&device.name, model), model, palette, now)
         .await;
     Ok(match (drawn.image, drawn.problems.as_slice()) {
         (Some(image), []) => Ok(image.bytes),
@@ -282,6 +277,47 @@ async fn drawn_screen(
             problems: problems.to_vec(),
         }),
     })
+}
+
+/// What drawing a stored document takes: the screen itself, or for a mashup its
+/// layout and the documents of the account's screens its views show. A view
+/// whose screen is gone, or has become a mashup itself, is empty.
+///
+/// # Errors
+///
+/// When storage fails.
+pub async fn drawable(
+    screens: &Screens,
+    account_id: i64,
+    document: Value,
+) -> Result<Drawable, sqlx::Error> {
+    let layout = document
+        .pointer("/mashup/layout")
+        .and_then(Value::as_str)
+        .and_then(Layout::named);
+    let Some(layout) = layout else {
+        return Ok(Drawable::Screen {
+            document,
+            size: ViewSize::Full,
+        });
+    };
+    let mut views = Vec::with_capacity(layout.places.len());
+    let listed = document.pointer("/mashup/views").and_then(Value::as_array);
+    for view in listed.into_iter().flatten().take(layout.places.len()) {
+        let screen = match view.get("screen").and_then(Value::as_i64) {
+            Some(id) => screens.get(account_id, id).await?,
+            None => None,
+        };
+        views.push(screen.and_then(|screen| {
+            let document: Value = serde_json::from_str(&screen.document).ok()?;
+            document.get("mashup").is_none().then_some(View {
+                name: screen.name,
+                document,
+            })
+        }));
+    }
+    views.resize_with(layout.places.len(), || None);
+    Ok(Drawable::Mashup { layout, views })
 }
 
 fn log_problems(device: i64, screen: &str, problems: &[Problem]) {

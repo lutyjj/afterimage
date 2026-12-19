@@ -1,5 +1,8 @@
 //! Drawing a screen document: its data sources fetched, its templates resolved,
-//! its images fetched, and the result handed to the renderer.
+//! its images fetched, and the result handed to the renderer. A mashup draws the
+//! documents of the screens its views show in one drawing: each reads its own
+//! data sources, takes the content written for its view's size, and shares the
+//! drawing's bounds.
 //!
 //! Templates are `MiniJinja` (Jinja syntax). Text without template syntax is itself;
 //! a template that is exactly one `{{ expression }}` keeps the expression's value,
@@ -12,14 +15,14 @@
 //! A drawing is bounded, since a device's check-in waits on it: its fetches end
 //! within [`FETCH_TIME`], its templates run for at most [`RESOLVE_TIME`] and stop
 //! by [`PLACE_TIME`], and it gives up when it cannot start its templates or its
-//! render within [`PLACE_TIME`]. A document expands to at most [`MAX_COMPONENTS`] components and
+//! render within [`PLACE_TIME`]. A drawing expands to at most [`MAX_COMPONENTS`] components and
 //! [`MAX_IMAGES`] images.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use afterimage_render_typst::{Image, Renderer};
+use afterimage_render_typst::{Image, Layout, Renderer, ViewSize};
 use afterimage_trmnl::catalog::{Catalog, Model, Palette};
 use minijinja::value::{Kwargs, Serde, Value as Template};
 use minijinja::{Environment, Error, ErrorKind, State, UndefinedBehavior, context};
@@ -41,7 +44,7 @@ const FETCH_TIME: Duration = Duration::from_secs(11);
 /// How long after it starts a drawing may still wait for a CPU place to begin
 /// its templates or its render; past it, it gives up rather than answer late.
 const PLACE_TIME: Duration = Duration::from_secs(13);
-/// How long templates may run over one document.
+/// How long templates may run over one drawing.
 const RESOLVE_TIME: Duration = Duration::from_secs(2);
 /// Largest data source answer read.
 const SOURCE_BYTES: usize = 2 * 1024 * 1024;
@@ -49,9 +52,9 @@ const SOURCE_BYTES: usize = 2 * 1024 * 1024;
 const IMAGE_BYTES: usize = 4 * 1024 * 1024;
 /// Template steps one template may take, which bounds loops over large data.
 const FUEL: u64 = 200_000;
-/// Components one document may expand to, `each` included.
+/// Components one drawing may expand to, `each` included.
 pub const MAX_COMPONENTS: usize = 2_000;
-/// Distinct images one document may show.
+/// Distinct images one drawing may show.
 pub const MAX_IMAGES: usize = 16;
 /// Elements an `each` without a `limit` draws, the model's largest `limit`.
 const EACH_LIMIT: usize = 100;
@@ -77,6 +80,89 @@ pub struct Problem {
 
 /// What each data source answered: its JSON, or why it gave none.
 pub type SourceResults = BTreeMap<String, Result<Value, String>>;
+
+/// A screen in a view of a mashup: its name, which its problems carry, and its
+/// document in the model's serde form.
+pub struct View {
+    pub name: String,
+    pub document: Value,
+}
+
+/// What a drawing draws.
+pub enum Drawable {
+    /// A screen's document, in the model's serde form, in a view of `size`: the
+    /// full size fills the display, and another draws it as the first view of
+    /// the layout of views that size alone, the others empty.
+    Screen { document: Value, size: ViewSize },
+    /// A mashup's layout, and the screen each view shows; `None` leaves a view
+    /// empty.
+    Mashup {
+        layout: &'static Layout,
+        views: Vec<Option<View>>,
+    },
+}
+
+/// One document a drawing resolves, and where it goes.
+struct Part {
+    /// The place of its view in the drawing's layout; 0 without one.
+    place: usize,
+    document: Value,
+    /// The member it draws: the one for its view's size, else `content`.
+    member: &'static str,
+    /// The name and the view's path its problems carry, for a screen in a mashup.
+    within: Option<(String, String)>,
+}
+
+impl Drawable {
+    /// The layout it is drawn in, if any, and the documents it resolves.
+    fn parts(self) -> (Option<&'static Layout>, Vec<Part>) {
+        match self {
+            Self::Screen { document, size } => {
+                let member = member(&document, size);
+                let part = Part {
+                    place: 0,
+                    document,
+                    member,
+                    within: None,
+                };
+                (Layout::of(size), vec![part])
+            }
+            Self::Mashup { layout, views } => {
+                let parts = views
+                    .into_iter()
+                    .zip(layout.sizes())
+                    .enumerate()
+                    .filter_map(|(place, (view, size))| {
+                        let View { name, document } = view?;
+                        Some(Part {
+                            place,
+                            member: member(&document, size),
+                            within: Some((name, format!("/mashup/views/{place}"))),
+                            document,
+                        })
+                    })
+                    .collect();
+                (Some(layout), parts)
+            }
+        }
+    }
+}
+
+/// The member a document draws in a view of `size`: the one written for that
+/// size, else `content`.
+fn member(document: &Value, size: ViewSize) -> &'static str {
+    let sized = match size {
+        ViewSize::Full => "content",
+        ViewSize::HalfVertical => "halfVertical",
+        ViewSize::HalfHorizontal => "halfHorizontal",
+        ViewSize::Quadrant => "quadrant",
+    };
+    if document.get(sized).is_some() {
+        sized
+    } else {
+        "content"
+    }
+}
 
 /// The outcome of drawing.
 pub struct Drawn {
@@ -167,10 +253,11 @@ impl Drawing {
         &self.time_zone
     }
 
-    /// Draws a document, in the model's serde form, at `now` (Unix seconds).
+    /// Draws a screen or a mashup at `now` (Unix seconds). The sources are those
+    /// of a screen; a mashup's views report theirs as problems only.
     pub async fn draw(
         &self,
-        document: &Value,
+        drawable: Drawable,
         device: &Device,
         model: &Model,
         palette: &Palette,
@@ -184,25 +271,34 @@ impl Drawing {
             __render_time => now as f64,
             TIMEZONE => self.time_zone.name(),
         };
+        let reports_sources = matches!(drawable, Drawable::Screen { .. });
+        let (layout, parts) = drawable.parts();
         let mut resolver = Resolver::new(Arc::clone(&self.templates));
-        let sources = self
-            .fetch_sources(document, &base, &mut resolver, deadline)
+        let mut answers = self
+            .fetch_sources(&parts, &base, &mut resolver, deadline)
             .await;
-        let data: BTreeMap<&str, Template> = sources
+        let scopes = answers
             .iter()
-            .map(|(name, answer)| {
-                let value = answer
-                    .as_ref()
-                    .map_or(Template::UNDEFINED, |value| Template::from(Serde(value)));
-                (name.as_str(), value)
+            .map(|sources| {
+                let data: BTreeMap<&str, Template> = sources
+                    .iter()
+                    .map(|(name, answer)| {
+                        let value = answer
+                            .as_ref()
+                            .map_or(Template::UNDEFINED, |value| Template::from(Serde(value)));
+                        (name.as_str(), value)
+                    })
+                    .collect();
+                context! { ..Template::from(Serde(&data)), ..base.clone() }
             })
             .collect();
-        let scope = context! { ..Template::from(Serde(&data)), ..base };
         let places_by = started + PLACE_TIME;
-        let (screen, mut resolver) = match self
-            .resolve(resolver, document.clone(), scope, places_by)
-            .await
-        {
+        let sources = if reports_sources {
+            answers.pop().unwrap_or_default()
+        } else {
+            SourceResults::new()
+        };
+        let (views, mut resolver) = match self.resolve(resolver, parts, scopes, places_by).await {
             Ok(done) => done,
             Err(message) => {
                 return Drawn {
@@ -213,6 +309,19 @@ impl Drawing {
                         path: None,
                     }],
                 };
+            }
+        };
+        let screen = match layout {
+            None => views
+                .into_iter()
+                .next()
+                .map_or_else(empty_screen, |(_, view)| view),
+            Some(layout) => {
+                let mut placed = vec![Value::Null; layout.places.len()];
+                for (place, view) in views {
+                    placed[place] = view;
+                }
+                json!({ "mashup": { "layout": layout.name, "views": placed } })
             }
         };
         let images = self.fetch_images(&mut resolver, deadline).await;
@@ -269,21 +378,34 @@ impl Drawing {
             .map_err(|error| error.to_string())
     }
 
-    /// Resolves the document's templates. They run over data of any size, so they
-    /// run off the async workers, holding one of the places.
+    /// Resolves each part's templates in its own scope, answering each part's
+    /// place with its resolved view. They run over data of any size, so they run
+    /// off the async workers, holding one of the places.
     async fn resolve(
         &self,
         mut resolver: Resolver,
-        document: Value,
-        scope: Template,
+        parts: Vec<Part>,
+        scopes: Vec<Template>,
         by: Instant,
-    ) -> Result<(Value, Resolver), String> {
+    ) -> Result<(Vec<(usize, Value)>, Resolver), String> {
         let place = self.place(by).await?;
         tokio::task::spawn_blocking(move || {
             let _place = place;
             resolver.deadline = Some(by.into_std());
-            let screen = resolver.document(&document, &scope);
-            (screen, resolver)
+            resolver.begin(std::time::Instant::now());
+            let views = parts
+                .into_iter()
+                .zip(scopes)
+                .map(|(part, scope)| {
+                    resolver.within = part.within;
+                    (
+                        part.place,
+                        resolver.view(&part.document, part.member, &scope),
+                    )
+                })
+                .collect();
+            resolver.within = None;
+            (views, resolver)
         })
         .await
         .map_err(|error| error.to_string())
@@ -311,53 +433,61 @@ impl Drawing {
         .map_err(|error| error.to_string())
     }
 
+    /// Sends every part's data source requests at once, answering what each
+    /// part's sources answered.
     async fn fetch_sources(
         &self,
-        document: &Value,
+        parts: &[Part],
         base: &Template,
         resolver: &mut Resolver,
         deadline: Instant,
-    ) -> SourceResults {
-        let Some(sources) = document.get("sources").and_then(Value::as_object) else {
-            return SourceResults::new();
-        };
+    ) -> Vec<SourceResults> {
         let scope = context! { secrets => self.secrets.values(), ..base.clone() };
         let mut requests = tokio::task::JoinSet::new();
-        for (name, source) in sources {
-            let path = format!("/sources/{}", pointer_escape(name));
-            let request = resolver.request(self.http.client(), source, &scope, &path);
-            let name = name.clone();
-            match request {
-                Ok(builder) => {
-                    let http = self.http.clone();
-                    requests.spawn(async move {
-                        let answer = tokio::time::timeout_at(deadline, fetch_json(&http, builder))
-                            .await
-                            .unwrap_or_else(|_| Err(too_late()));
-                        (name, answer)
-                    });
-                }
-                Err(message) => {
-                    requests.spawn(async move { (name, Err(message)) });
+        for (index, part) in parts.iter().enumerate() {
+            let Some(sources) = part.document.get("sources").and_then(Value::as_object) else {
+                continue;
+            };
+            resolver.within.clone_from(&part.within);
+            for (name, source) in sources {
+                let path = format!("/sources/{}", pointer_escape(name));
+                let request = resolver.request(self.http.client(), source, &scope, &path);
+                let name = name.clone();
+                match request {
+                    Ok(builder) => {
+                        let http = self.http.clone();
+                        requests.spawn(async move {
+                            let answer =
+                                tokio::time::timeout_at(deadline, fetch_json(&http, builder))
+                                    .await
+                                    .unwrap_or_else(|_| Err(too_late()));
+                            (index, name, answer)
+                        });
+                    }
+                    Err(message) => {
+                        requests.spawn(async move { (index, name, Err(message)) });
+                    }
                 }
             }
         }
-        let mut results = SourceResults::new();
+        let mut results = vec![SourceResults::new(); parts.len()];
         while let Some(joined) = requests.join_next().await {
-            if let Ok((name, mut answer)) = joined {
+            if let Ok((index, name, mut answer)) = joined {
                 match &mut answer {
                     Ok(data) => self.secrets.redact_json(data),
                     Err(message) => {
                         *message = self.secrets.redact(message);
+                        resolver.within.clone_from(&parts[index].within);
                         resolver.push(Problem {
                             message: format!("Data source `{name}`: {message}"),
                             path: Some(format!("/sources/{}", pointer_escape(&name))),
                         });
                     }
                 }
-                results.insert(name, answer);
+                results[index].insert(name, answer);
             }
         }
+        resolver.within = None;
         results
     }
 
@@ -467,6 +597,9 @@ struct Resolver {
     until: std::time::Instant,
     /// The document went past a bound and the rest of it was left out.
     exhausted: bool,
+    /// For a screen in a mashup, its name, which its problems begin with, and
+    /// the path of its view, which they take in place of their own.
+    within: Option<(String, String)>,
 }
 
 impl Resolver {
@@ -480,10 +613,15 @@ impl Resolver {
             deadline: None,
             until: std::time::Instant::now() + RESOLVE_TIME,
             exhausted: false,
+            within: None,
         }
     }
 
-    fn push(&mut self, problem: Problem) {
+    fn push(&mut self, mut problem: Problem) {
+        if let Some((name, path)) = &self.within {
+            problem.message = format!("{name}: {}", problem.message);
+            problem.path = Some(path.clone());
+        }
         if self.problems.len() < MAX_PROBLEMS {
             self.problems.push(problem);
         } else {
@@ -586,28 +724,25 @@ impl Resolver {
         })
     }
 
-    fn document(&mut self, document: &Value, scope: &Template) -> Value {
-        self.document_from(std::time::Instant::now(), document, scope)
-    }
-
-    /// The document's templates, timed from `start`.
-    fn document_from(
-        &mut self,
-        start: std::time::Instant,
-        document: &Value,
-        scope: &Template,
-    ) -> Value {
+    /// Starts the drawing's templates at `start`: they stop [`RESOLVE_TIME`]
+    /// later, or at the deadline if that is sooner.
+    fn begin(&mut self, start: std::time::Instant) {
         let budget = start + RESOLVE_TIME;
         self.until = self
             .deadline
             .map_or(budget, |deadline| deadline.min(budget));
+    }
+
+    /// A document's title bar and its `member`, which the renderer draws as its
+    /// content.
+    fn view(&mut self, document: &Value, member: &str, scope: &Template) -> Value {
         let mut resolved = Map::new();
         if let Some(bar) = document.get("titleBar") {
             let mut bar = self.fields(bar, scope, "/titleBar");
             self.take_image(&mut bar, "icon", "/titleBar/icon");
             resolved.insert("titleBar".to_owned(), bar);
         }
-        let content = self.content(&document["content"], scope, "/content");
+        let content = self.content(&document[member], scope, &format!("/{member}"));
         resolved.insert("content".to_owned(), content);
         Value::Object(resolved)
     }
@@ -885,12 +1020,33 @@ fn empty() -> Value {
     json!({ "column": { "children": [] } })
 }
 
+/// A screen with nothing on it.
+fn empty_screen() -> Value {
+    json!({ "content": empty() })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn resolver() -> Resolver {
         Resolver::new(Arc::new(templates()))
+    }
+
+    impl Resolver {
+        fn document(&mut self, document: &Value, scope: &Template) -> Value {
+            self.document_from(std::time::Instant::now(), document, scope)
+        }
+
+        fn document_from(
+            &mut self,
+            start: std::time::Instant,
+            document: &Value,
+            scope: &Template,
+        ) -> Value {
+            self.begin(start);
+            self.view(document, "content", scope)
+        }
     }
 
     fn resolve(document: &Value, scope: &Template) -> (Value, Vec<Problem>) {
@@ -920,7 +1076,20 @@ mod tests {
             })
             .map(|(member, _)| member.as_str())
             .collect();
-        assert_eq!(holders, ["children", "content", "else", "then"].into());
+        // A document's members for each size are resolved as `content` is.
+        assert_eq!(
+            holders,
+            [
+                "children",
+                "content",
+                "else",
+                "halfHorizontal",
+                "halfVertical",
+                "quadrant",
+                "then"
+            ]
+            .into()
+        );
     }
 
     #[test]
@@ -1142,12 +1311,17 @@ mod tests {
         // then stop at once.
         let drawing = Drawing::new(Secrets::from_vars([]), TimeZone::named("UTC").unwrap());
         let by = Instant::now().checked_sub(Duration::from_secs(1)).unwrap();
-        let document = json!({ "content": { "label": { "text": "late" } } });
-        let (screen, resolver) = drawing
-            .resolve(resolver(), document, context! {}, by)
+        let part = Part {
+            place: 0,
+            document: json!({ "content": { "label": { "text": "late" } } }),
+            member: "content",
+            within: None,
+        };
+        let (views, resolver) = drawing
+            .resolve(resolver(), vec![part], vec![context! {}], by)
             .await
             .unwrap();
-        assert_eq!(screen["content"], empty());
+        assert_eq!(views[0].1["content"], empty());
         let problems = resolver.finish();
         assert!(
             problems

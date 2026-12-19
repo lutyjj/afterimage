@@ -2,13 +2,16 @@
 //! model and palette in, the image the display shows out.
 //!
 //! A resolved screen is the model's `ScreenDocument` after the server has replaced
-//! every template with its value and expanded every `each`, as JSON. The Typst
+//! every template with its value and expanded every `each`, as JSON: its title
+//! bar and content, or a mashup, `{"mashup": {"layout": ..., "views": [...]}}`,
+//! whose views are resolved screens or `null` for an empty view. The Typst
 //! library in `src/typst/` draws each component from the design tokens that
 //! `tools/tokens` resolves from TRMNL's design system for the display's profile
 //! (`gen/design/tokens.json`, which `tools/generate` writes), with the fonts of
 //! that release (`gen/design/fonts/`).
 //! Images arrive as bytes under the keys the screen's `url` members name.
 
+mod layouts;
 mod markdown;
 mod raster;
 mod tokens;
@@ -23,6 +26,7 @@ use typst::text::{Font, FontVariations};
 use typst_as_lib::{TypstAsLibError, TypstEngine};
 use typst_layout::PagedDocument;
 
+pub use crate::layouts::{LAYOUTS, Layout, Place, ViewSize};
 use crate::tokens::Tokens;
 
 static FONTS: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../../gen/design/fonts");
@@ -43,6 +47,8 @@ pub enum Error {
     UnsupportedFormat { model: String, mime: String },
     #[error("there are no design tokens for {model} with {palette}")]
     NoTokens { model: String, palette: String },
+    #[error("{0} is not a mashup layout")]
+    UnknownLayout(String),
     #[error("the screen could not be drawn: {0}")]
     Typst(String),
     #[error(transparent)]
@@ -142,6 +148,29 @@ impl Renderer {
         }
         let mut inputs = Dict::new();
         let mut screen = screen.clone();
+        // A mashup names its layout; the library draws its places.
+        if let Some(mashup) = screen
+            .get_mut("mashup")
+            .and_then(serde_json::Value::as_object_mut)
+        {
+            let name = mashup
+                .get("layout")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default();
+            let layout =
+                Layout::named(name).ok_or_else(|| Error::UnknownLayout(name.to_owned()))?;
+            mashup.insert("columns".to_owned(), layout.columns.into());
+            mashup.insert("rows".to_owned(), layout.rows.into());
+            let places = layout.places.iter().map(|place| {
+                serde_json::json!({
+                    "column": place.column,
+                    "row": place.row,
+                    "columns": place.columns,
+                    "rows": place.rows,
+                })
+            });
+            mashup.insert("places".to_owned(), places.collect());
+        }
         markdown::prepare(&mut screen);
         inputs.insert("screen".into(), Str::from(screen.to_string()).into_value());
         inputs.insert("tokens".into(), Str::from(tokens).into_value());

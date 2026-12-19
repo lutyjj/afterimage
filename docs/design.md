@@ -128,6 +128,7 @@ A screen is a document of data sources and components. It reads the same as JSON
 - A data source is an HTTP request answering JSON. It can read `secrets.NAME` from `AFTERIMAGE_SECRET_NAME`; every account can use every secret.
 - Text properties are MiniJinja templates reading each source, `now()` and `device`. A single-expression template keeps its type.
 - `choose` picks one of two components by a template's truth.
+- `halfVertical`, `halfHorizontal` and `quadrant` hold what the screen shows in a mashup's view of that size. A view without its own shows `content`.
 
 | Group | Components |
 |---|---|
@@ -135,6 +136,15 @@ A screen is a document of data sources and components. It reads the same as JSON
 | Content | Title bar, item, title, label, value, description, image, divider |
 | Charts | Line, bar |
 | Design system | Table, progress bar, progress dots, rich text |
+
+### Mashups
+
+A mashup is a screen whose document holds only `mashup`: a layout and the screen each view shows. It is shown, scheduled and pinned like any screen.
+
+- Layouts are TRMNL's: `1Lx1R`, `1Tx1B`, `1Lx2R`, `2Lx1R`, `2Tx1B`, `1Tx2B` and `2x2`. The renderer's table of places matches the model's enum, which a test checks.
+- Each view draws its screen from that screen's own data sources, inside a frame and over a compact title bar.
+- A view shows one of the account's screens that is not a mashup, so a mashup never draws itself. Deleting a screen empties its views.
+- One drawing covers every view: its fetches run at once, and the limits below hold for the whole mashup.
 
 ### Playlists
 
@@ -155,7 +165,7 @@ Sleep windows use the same days and times and override the schedule. Asleep, a d
 
 ## Rendering
 
-1. Send the data source requests.
+1. Send the data source requests, of every view at once for a mashup.
 2. Render templates, expand `each` and `table`, decide `choose`.
 3. Fetch images.
 4. Render with the device's model and palette.

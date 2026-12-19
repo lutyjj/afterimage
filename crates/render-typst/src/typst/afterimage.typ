@@ -1,5 +1,6 @@
 // Draws a resolved Afterimage screen: the model's ScreenDocument after the server
-// has replaced every template with its value and expanded every `each`. Sizes,
+// has replaced every template with its value and expanded every `each`, or a
+// mashup of such screens. Sizes,
 // fonts and fills come from the design tokens of the display's profile, so one
 // pt is one layout pixel of TRMNL's design system.
 
@@ -664,13 +665,14 @@
 // instance, in the title's face, takes what is left after a gap, at its end.
 // Each stays on one line and is cut with an ellipsis: the title only once the
 // instance has given way, and an instance with less than an em of room is left
-// out.
-#let title-bar(t, images, bar) = {
+// out. A view of a mashup takes the compact one, square, whose view rounds it.
+#let title-bar(t, images, bar, compact: false) = {
+  let size = if compact { "small" } else { "base" }
   let bar-paint = paint(t, "title-bar")
-  let face = (..typeface(t, "--title-bar", "base"), fill: rgb(bar-paint.ink))
+  let face = (..typeface(t, "--title-bar", size), fill: rgb(bar-paint.ink))
   let icon = bar.at("icon", default: none)
   let icon = if image-of(images, icon) == none { none } else {
-    std.image(image-of(images, icon), height: px(t, "--title-bar-image-height"))
+    std.image(image-of(images, icon), height: sized(t, "--title-bar", size, "-image-height") * 1pt)
   }
   let gap = px(t, "--gap")
   let title = shown(bar.title)
@@ -680,9 +682,9 @@
     if measure(text(..face, words)).width <= room { text(..face, words) } else { box(width: room, clamped(face, words, 1)) }))
   block(
     width: 100%,
-    height: px(t, "--title-bar-height"),
+    height: sized(t, "--title-bar", size, "-height") * 1pt,
     fill: fill-of(t, bar-paint),
-    radius: px(t, "--title-bar-border-radius"),
+    radius: if compact { 0pt } else { px(t, "--title-bar-border-radius") },
     inset: (x: gap),
     layout(region => {
       let lead = if icon == none { 0pt } else { measure(icon).width + gap }
@@ -702,16 +704,71 @@
   )
 }
 
-// The whole screen, `width` by `height` layout pixels; `grays` tells whether the
-// palette has a gray for gray text.
+// The frame of a view of a mashup draws in the divider's paint: its row of
+// pixels repeats along every edge, each row of the tile one pixel further on, so
+// a line in any direction, round corners included, takes the divider's dither.
+#let frame-paint(t) = {
+  let found = paint(t, "divider")
+  if "pattern" not in found { return ink(t) }
+  let row = found.pattern.pixels
+  if row.len() == 1 { return if row.first() == none { ink(t) } else { rgb(row.first()) } }
+  let cell = found.pattern.period * 1pt / row.len()
+  tiling(size: (cell * row.len(), cell * row.len()), {
+    for y in range(row.len()) {
+      for x in range(row.len()) {
+        let pixel = row.at(calc.rem(x + y, row.len()))
+        if pixel != none { place(dx: x * cell, dy: y * cell, rect(width: cell, height: cell, fill: rgb(pixel), stroke: none)) }
+      }
+    }
+  })
+}
+
+// One view of a mashup: a screen's content inset by the gap, over its compact
+// title bar, inside a frame with round corners. An empty view is its frame.
+#let view(t, images, grays, document) = {
+  let radius = px(t, "--title-bar-border-radius")
+  let thick = thickness-of(t, "divider")
+  block(width: 100%, height: 100%, radius: radius, clip: true, {
+    if document != none {
+      let bar = document.at("titleBar", default: none)
+      let body = block(width: 100%, height: 100%, inset: px(t, "--gap"), node(t, images, grays, document.content))
+      if bar == none { body } else { grid(rows: (1fr, auto), body, title-bar(t, images, bar, compact: true)) }
+    }
+    place(top + left, rect(width: 100%, height: 100%, radius: radius, outset: -thick / 2, stroke: thick + frame-paint(t)))
+  })
+}
+
+// A mashup's views on its layout's grid of equal columns and rows, the gap
+// between them; `places` comes from the renderer's table of layouts.
+#let mashup(t, images, grays, m) = block(width: 100%, height: 100%, grid(
+  columns: (1fr,) * int(m.columns),
+  rows: (1fr,) * int(m.rows),
+  gutter: px(t, "--gap"),
+  ..m.places.zip(m.views).map(((place, document)) => grid.cell(
+    x: int(place.column),
+    y: int(place.row),
+    colspan: int(place.columns),
+    rowspan: int(place.rows),
+    view(t, images, grays, document),
+  )),
+))
+
+// The whole screen, `width` by `height` layout pixels: a screen's content over
+// its title bar, or a mashup's views. `grays` tells whether the palette has a
+// gray for gray text.
 #let screen(document, t, images, grays, width, height) = {
   set page(width: width * 1pt, height: height * 1pt, margin: px(t, "--gap"), fill: white)
   set text(font: ("Inter",), size: 16pt, fill: black)
-  let bar = document.at("titleBar", default: none)
-  let content = node(t, images, grays, document.content)
-  if bar == none {
-    block(width: 100%, height: 100%, content)
+  // The page's rules reach only what this block joins, so no branch returns early.
+  if "mashup" in document {
+    mashup(t, images, grays, document.mashup)
   } else {
-    grid(rows: (1fr, auto), row-gutter: px(t, "--gap"), block(width: 100%, height: 100%, content), title-bar(t, images, bar))
+    let bar = document.at("titleBar", default: none)
+    let content = node(t, images, grays, document.content)
+    if bar == none {
+      block(width: 100%, height: 100%, content)
+    } else {
+      grid(rows: (1fr, auto), row-gutter: px(t, "--gap"), block(width: 100%, height: 100%, content), title-bar(t, images, bar))
+    }
   }
 }
