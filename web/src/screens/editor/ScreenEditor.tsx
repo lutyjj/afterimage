@@ -408,7 +408,8 @@ function Workbench({ screen }: { screen: Screen | undefined }) {
               <MashupPanel
                 mashup={mashup}
                 screens={viewable(screens ?? [], screen?.id)}
-                named={screens ?? []}
+                named={screens}
+                self={screen?.id}
                 onChange={(next) => editor.current?.setText(withMashup(text, next))}
               />
             ) : (

@@ -1,7 +1,7 @@
 import { MashupLayout, type ScreenSummary } from "@afterimage/management-client";
 import { describe, expect, it } from "vitest";
 
-import { LAYOUT_NAMES, mashupOf, PLACES, relaid, showing, viewable } from "./mashup";
+import { LAYOUT_NAMES, mashupOf, PLACES, relaid, showing, unoffered, viewable } from "./mashup";
 
 describe("a mashup", () => {
   it("names a place for every view of every layout the model has", () => {
@@ -36,6 +36,17 @@ describe("a mashup", () => {
     // The YAML may list fewer views than the layout has.
     const short = { layout: MashupLayout.QUARTERS, views: [{ screen: 1 }, {}] };
     expect(showing(short, 2, 5).views).toEqual([{ screen: 1 }, {}, { screen: 5 }, {}]);
+  });
+
+  it("names a screen a view shows but no longer offers by what it is", () => {
+    const screens: ScreenSummary[] = [
+      { id: 1, name: "Weather", updatedAt: new Date(0) },
+      { id: 2, name: "Both", shows: [1], updatedAt: new Date(0) },
+    ];
+    expect(unoffered(2, screens, 7)).toBe("Both, a mashup");
+    expect(unoffered(7, screens, 7)).toBe("This mashup");
+    expect(unoffered(9, screens, 7)).toBe("Screen 9, not found");
+    expect(unoffered(1, undefined, 7), "while the screens load").toBe("Screen 1");
   });
 
   it("offers the screens that are not mashups, but not itself", () => {
