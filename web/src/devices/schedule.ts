@@ -168,18 +168,9 @@ function windowLabel(hours: Hours): string {
   return `${timeOfDay(minuteOf(hours.from) ?? 0)}–${timeOfDay((minuteOf(hours.until) ?? DAY_MINUTES) % DAY_MINUTES)}`;
 }
 
-const SHORT_DAYS: Record<Weekday, string> = {
-  monday: "Mon",
-  tuesday: "Tue",
-  wednesday: "Wed",
-  thursday: "Thu",
-  friday: "Fri",
-  saturday: "Sat",
-  sunday: "Sun",
-};
-
+/** "Mon", "Tue". */
 export function shortDay(day: Weekday) {
-  return SHORT_DAYS[day];
+  return DAY_NAMES[day].slice(0, 3);
 }
 
 /** "Every day", "Weekdays", "Mon, Wed, Fri". */

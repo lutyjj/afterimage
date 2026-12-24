@@ -94,6 +94,19 @@ content:
     expect(openingText(stored("Hello"), written)).toBe(written);
   });
 
+  it("shows the text as written whatever order its keys come in", () => {
+    const document = "titleBar:\n  title: Notes\n  instance: Home\ncontent:\n  label:\n    text: Hello\n";
+    const reordered = { content: { label: { text: "Hello" } }, titleBar: { instance: "Home", title: "Notes" } };
+    expect(openingText(reordered, document)).toBe(document);
+  });
+
+  it("shows the text as written when it names a part once and uses it twice", () => {
+    const document =
+      "content:\n  column:\n    children:\n      - &same\n        label:\n          text: Hello\n      - *same\n";
+    const label = () => ({ label: { text: "Hello" } });
+    expect(openingText({ content: { column: { children: [label(), label()] } } }, document)).toBe(document);
+  });
+
   it("shows what is stored once a later save changed it", () => {
     expect(openingText(stored("Goodbye"), written)).toBe(toYaml(stored("Goodbye")));
   });

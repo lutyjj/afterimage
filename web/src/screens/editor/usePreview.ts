@@ -27,15 +27,6 @@ export interface Preview {
 
 const WAIT = 600;
 
-function dataUrl(png: Uint8Array): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(reader.error ?? new Error("the image could not be read"));
-    reader.readAsDataURL(new Blob([png as BlobPart], { type: "image/png" }));
-  });
-}
-
 /** Draws `document` on the server, in a view of `size`, a moment after it stops
  * changing; `screenId` is the screen it replaces, if any, so the preview refuses
  * what saving would. A newer document cancels the drawing of an older one. */
@@ -59,8 +50,8 @@ export function usePreview(
           { document: document as ScreenDocument, display, deviceId, size, screenId },
           { abortSignal: abort.signal },
         );
-        const url = output.image ? await dataUrl(output.image) : undefined;
         if (abort.signal.aborted) return;
+        const url = output.image && `data:image/png;base64,${client.config.base64Encoder(output.image)}`;
         setPreview((current) => ({
           image: url ?? current.image,
           sources: output.sources,

@@ -40,14 +40,10 @@ export function withMashup(text: string, mashup: Mashup): string {
   return document.toString({ lineWidth: 0 });
 }
 
-/** A value as JSON with every object's keys in order, so two documents compare
- * by what they say. */
+/** A value as YAML with every map's keys in order, so two documents compare by
+ * what they say. */
 function canonical(value: unknown): string {
-  return JSON.stringify(value, (_key, item: unknown) =>
-    item && typeof item === "object" && !Array.isArray(item)
-      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b)))
-      : item,
-  );
+  return stringify(value, { sortMapEntries: true });
 }
 
 /** The text a stored document opens with: the text it was written as, comments
