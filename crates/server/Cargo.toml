@@ -88,6 +88,8 @@ reqwest = { version = "0.13", default-features = false, features = ["cookies", "
 # signs with the same release.
 rsa = { version = "0.9.10", features = ["getrandom"] }
 tempfile = "3"
+# A clock tests can pause, so waiting for a drawing's deadline takes no time.
+tokio = { version = "1.54.1", features = ["test-util"] }
 
 [lints]
 workspace = true

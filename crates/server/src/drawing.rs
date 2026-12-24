@@ -298,35 +298,16 @@ impl Drawing {
         } else {
             SourceResults::new()
         };
-        let (views, mut resolver) = match self.resolve(resolver, parts, scopes, places_by).await {
-            Ok(done) => done,
-            Err(message) => {
-                return Drawn {
-                    image: None,
-                    sources,
-                    problems: vec![Problem {
-                        message,
-                        path: None,
-                    }],
-                };
+        let rendered = match self.resolve(&mut resolver, parts, scopes, places_by).await {
+            Ok(views) => {
+                let images = self.fetch_images(&mut resolver, deadline).await;
+                self.render(arranged(layout, views), images, model, palette, places_by)
+                    .await
             }
+            Err(message) => Err(message),
         };
-        let screen = match layout {
-            None => views
-                .into_iter()
-                .next()
-                .map_or_else(empty_screen, |(_, view)| view),
-            Some(layout) => {
-                let mut placed = vec![Value::Null; layout.places.len()];
-                for (place, view) in views {
-                    placed[place] = view;
-                }
-                json!({ "mashup": { "layout": layout.name, "views": placed } })
-            }
-        };
-        let images = self.fetch_images(&mut resolver, deadline).await;
         let mut problems = resolver.finish();
-        let image = match self.render(screen, images, model, palette, places_by).await {
+        let image = match rendered {
             Ok(image) => Some(image),
             Err(message) => {
                 problems.push(Problem {
@@ -380,35 +361,40 @@ impl Drawing {
 
     /// Resolves each part's templates in its own scope, answering each part's
     /// place with its resolved view. They run over data of any size, so they run
-    /// off the async workers, holding one of the places.
+    /// off the async workers, holding one of the places. On a failure `resolver`
+    /// is as it was, with the problems found before.
     async fn resolve(
         &self,
-        mut resolver: Resolver,
+        resolver: &mut Resolver,
         parts: Vec<Part>,
         scopes: Vec<Template>,
         by: Instant,
-    ) -> Result<(Vec<(usize, Value)>, Resolver), String> {
+    ) -> Result<Vec<(usize, Value)>, String> {
         let place = self.place(by).await?;
-        tokio::task::spawn_blocking(move || {
+        // The task works on a copy, so a crash in it loses nothing found before.
+        let mut working = resolver.clone();
+        let (views, worked) = tokio::task::spawn_blocking(move || {
             let _place = place;
-            resolver.deadline = Some(by.into_std());
-            resolver.begin(std::time::Instant::now());
+            working.deadline = Some(by.into_std());
+            working.begin(std::time::Instant::now());
             let views = parts
                 .into_iter()
                 .zip(scopes)
                 .map(|(part, scope)| {
-                    resolver.within = part.within;
+                    working.within = part.within;
                     (
                         part.place,
-                        resolver.view(&part.document, part.member, &scope),
+                        working.view(&part.document, part.member, &scope),
                     )
                 })
                 .collect();
-            resolver.within = None;
-            (views, resolver)
+            working.within = None;
+            (views, working)
         })
         .await
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+        *resolver = worked;
+        Ok(views)
     }
 
     async fn render(
@@ -591,6 +577,7 @@ fn has_template(text: &str) -> bool {
 /// An image a drawing shows: the key the renderer reads it by, its URL, the
 /// document path that names it, and the name and view path of the screen in a
 /// mashup that first shows it.
+#[derive(Clone)]
 struct Wanted {
     key: String,
     url: String,
@@ -600,6 +587,7 @@ struct Wanted {
 
 /// Resolves a document's templates, collecting problems and the images to fetch,
 /// within the drawing's bounds.
+#[derive(Clone)]
 struct Resolver {
     templates: Arc<Environment<'static>>,
     problems: Vec<Problem>,
@@ -1050,6 +1038,22 @@ fn empty_screen() -> Value {
     json!({ "content": empty() })
 }
 
+/// The document the renderer draws: the one view without a layout, else the
+/// layout with each view in its place.
+fn arranged(layout: Option<&Layout>, views: Vec<(usize, Value)>) -> Value {
+    let Some(layout) = layout else {
+        return views
+            .into_iter()
+            .next()
+            .map_or_else(empty_screen, |(_, view)| view);
+    };
+    let mut placed = vec![Value::Null; layout.places.len()];
+    for (place, view) in views {
+        placed[place] = view;
+    }
+    json!({ "mashup": { "layout": layout.name, "views": placed } })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1342,8 +1346,9 @@ mod tests {
             member: "content",
             within: None,
         };
-        let (views, resolver) = drawing
-            .resolve(resolver(), vec![part], vec![context! {}], by)
+        let mut resolver = resolver();
+        let views = drawing
+            .resolve(&mut resolver, vec![part], vec![context! {}], by)
             .await
             .unwrap();
         assert_eq!(views[0].1["content"], empty());
@@ -1475,5 +1480,77 @@ mod tests {
         assert_eq!(single_expression(" {{ a.b }} "), Some(" a.b "));
         assert_eq!(single_expression("{{ a }} and {{ b }}"), None);
         assert_eq!(single_expression("{{ a }}°"), None);
+    }
+
+    /// Draws a document whose data source fails without a request, and whose
+    /// content is `text`.
+    async fn draw_with_a_failed_source(drawing: &Drawing, text: &str) -> Drawn {
+        let document = json!({
+            "sources": { "state": { "url": "ftp://files.example.test/" } },
+            "content": { "label": { "text": text } }
+        });
+        let device = Device {
+            name: "Hall".to_owned(),
+            width: 800.0,
+            height: 480.0,
+        };
+        let (model, palette) = drawable("og_plus", "gray-4").unwrap();
+        let screen = Drawable::Screen {
+            document,
+            size: ViewSize::Full,
+        };
+        drawing.draw(screen, &device, model, palette, 0).await
+    }
+
+    fn failed_source() -> Problem {
+        Problem {
+            message: "Data source `state`: its URL does not start with http:// or https://"
+                .to_owned(),
+            path: Some("/sources/state".to_owned()),
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_drawing_that_gets_no_place_keeps_its_sources_problems() {
+        let drawing = Drawing::new(Secrets::default(), TimeZone::named("UTC").unwrap());
+        let places = drawing.places.available_permits();
+        let _taken = drawing
+            .places
+            .acquire_many(places.try_into().unwrap())
+            .await
+            .unwrap();
+        let drawn = draw_with_a_failed_source(&drawing, "late").await;
+        assert!(drawn.image.is_none());
+        assert_eq!(
+            drawn.problems,
+            [
+                failed_source(),
+                Problem {
+                    message: "the server is busy drawing other screens; try again".to_owned(),
+                    path: None,
+                }
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_drawing_whose_templates_crash_keeps_its_sources_problems_and_hides_secrets() {
+        let secrets =
+            Secrets::from_vars([("AFTERIMAGE_SECRET_TOKEN".into(), "s3cret-value".into())]);
+        let mut drawing = Drawing::new(secrets, TimeZone::named("UTC").unwrap());
+        Arc::get_mut(&mut drawing.templates)
+            .unwrap()
+            .add_function("crash", || -> String { panic!("lost s3cret-value") });
+        let drawn = draw_with_a_failed_source(&drawing, "{{ crash() }}").await;
+        assert!(drawn.image.is_none());
+        let [source, crash] = drawn.problems.as_slice() else {
+            panic!("{:?}", drawn.problems);
+        };
+        assert_eq!(source, &failed_source());
+        assert!(
+            crash.message.contains("lost [secret TOKEN]"),
+            "{}",
+            crash.message
+        );
     }
 }
