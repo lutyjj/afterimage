@@ -2,11 +2,11 @@ name: Release Please
 
 # Each time Check passes on a push to main, Release Please refreshes the release
 # pull request it keeps from the Conventional Commits since the last release:
-# the version in Cargo.toml and Cargo.lock, and CHANGELOG.md. The first such run
-# after the pull request is merged tags vX.Y.Z on the merge, drafts the release
-# with the changelog's notes and calls the Release workflow to publish it, since
-# a tag or release made with the workflow's token starts no other workflow. Runs
-# go one at a time, so two never release the same merge.
+# the version in Cargo.toml and Cargo.lock, and CHANGELOG.md. The run for the
+# merge of that pull request also tags vX.Y.Z on it, drafts the release with the
+# changelog's notes and calls the Release workflow to publish it, since a tag or
+# release made with the workflow's token starts no other workflow. Runs go one at
+# a time, so two never release the same merge.
 on:
   workflow_run:
     workflows: [Check]
@@ -17,7 +17,8 @@ permissions: {}
 
 concurrency:
   group: release-please
-  cancel-in-progress: false
+  # None of the waiting runs is dropped, or the one that tags could be.
+  queue: max
 
 jobs:
   release-please:
@@ -38,6 +39,10 @@ jobs:
     steps:
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         id: release
+        with:
+          # Release Please would tag a merged release whichever commit's Check
+          # passed, so any other commit's leaves the tagging alone.
+          skip-github-release: "${{ !startsWith(github.event.workflow_run.head_commit.message, 'chore: release ') }}"
 
   release:
     needs: release-please
