@@ -3,12 +3,10 @@
 //! server published; the password is written and never read back; and where the
 //! deployment sets the broker, it cannot change here.
 
-mod common;
-
 use std::sync::Arc;
 
+use crate::common::{Broker, Observer, Server, mac, start, start_with};
 use afterimage_server::keys::OsEntropy;
-use common::{Broker, Observer, Server, mac, start, start_with};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 

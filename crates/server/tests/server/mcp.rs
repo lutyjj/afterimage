@@ -1,9 +1,7 @@
 //! The MCP endpoint at `/mcp` in front of the real management API: eyelet tests
 //! the endpoint itself.
 
-mod common;
-
-use common::{Server, mac, start};
+use crate::common::{Server, mac, start};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 

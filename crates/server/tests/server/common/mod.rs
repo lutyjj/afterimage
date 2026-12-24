@@ -2,8 +2,6 @@
 //! socket with its own data directory, a clock the test moves and scriptable
 //! randomness, plus requests shaped as the firmware and the web UI send them.
 
-#![allow(dead_code, unreachable_pub)]
-
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};

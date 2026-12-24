@@ -2,14 +2,12 @@
 //! readings each check-in brings, availability, the firmware update entity and
 //! its install command, against a Mosquitto broker of the test's own.
 
-mod common;
-
 use std::sync::Arc;
 
-use afterimage_server::keys::OsEntropy;
-use common::{
+use crate::common::{
     Broker, Observer, READINGS, Readings, Server, app_image, flash_image, mac, start_with,
 };
+use afterimage_server::keys::OsEntropy;
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 
@@ -509,7 +507,7 @@ async fn home_assistant_holds_sleep_pins_a_playlist_or_screen_and_sets_the_wake(
     observer
         .publish(&format!("{DEVICE}/showing/set"), "Nowhere", false)
         .await;
-    common::until(
+    crate::common::until(
         || observer.seen(STATE).len() > sent,
         "the state never went out again",
     )
@@ -687,7 +685,7 @@ async fn device(server: &Server, id: i64) -> Value {
 async fn a_retained_command_changes_nothing() {
     let broker = Broker::start().await;
     let observer = Observer::start(&broker);
-    let offline = common::start().await;
+    let offline = crate::common::start().await;
     offline.sign_up().await;
     let (claimed, _) = offline.claim(&mac(1)).await;
     let id = claimed["id"].as_i64().unwrap();

@@ -1,12 +1,10 @@
 //! Mashups: screens that draw other screens side by side, each view from its
 //! screen's own data sources and with the content written for its size.
 
-mod common;
-
+use crate::common::{READINGS, mac, start};
 use axum::Json;
 use axum::extract::Path;
 use axum::routing::get;
-use common::{READINGS, mac, start};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 
@@ -44,7 +42,11 @@ fn mashup(layout: &str, screens: &[Option<i64>]) -> Value {
     json!({ "mashup": { "layout": layout, "views": views } })
 }
 
-async fn create(server: &common::Server, name: &str, document: Value) -> (StatusCode, Value) {
+async fn create(
+    server: &crate::common::Server,
+    name: &str,
+    document: Value,
+) -> (StatusCode, Value) {
     server
         .call(
             "POST",
@@ -54,13 +56,13 @@ async fn create(server: &common::Server, name: &str, document: Value) -> (Status
         .await
 }
 
-async fn screen(server: &common::Server, name: &str, document: Value) -> i64 {
+async fn screen(server: &crate::common::Server, name: &str, document: Value) -> i64 {
     let (status, body) = create(server, name, document).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     body["screen"]["id"].as_i64().unwrap()
 }
 
-async fn preview(server: &common::Server, request: Value) -> (StatusCode, Value) {
+async fn preview(server: &crate::common::Server, request: Value) -> (StatusCode, Value) {
     let mut request = request;
     request["display"] = json!({ "model": "og_plus", "palette": "gray-4" });
     server.call("POST", "/manage/preview", Some(request)).await

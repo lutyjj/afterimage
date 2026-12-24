@@ -4,17 +4,15 @@
 //! with each status value: on check-in, 202 shows the device's code and 500 wipes
 //! its Wi-Fi settings (`display_session.cpp`, `bl.cpp`), so no answer here is 500.
 
-mod common;
-
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
-use afterimage_server::keys::key_hash;
-use afterimage_server::registrations::{IDLE_SECONDS, UNCLAIMED_LIMIT, UNUSED_SECONDS};
-use common::{FIRMWARE, MODEL};
-use common::{
+use crate::common::{FIRMWARE, MODEL};
+use crate::common::{
     READINGS, Readings, ScriptedIds, UNKNOWN_KEY, json, log_entry, mac, start, start_with,
 };
+use afterimage_server::keys::key_hash;
+use afterimage_server::registrations::{IDLE_SECONDS, UNCLAIMED_LIMIT, UNUSED_SECONDS};
 use reqwest::StatusCode;
 use serde_json::json;
 use sqlx::Row;

@@ -1,13 +1,11 @@
 //! Signing in through a provider, with the server's settings: eyelet tests the
 //! sign-in itself.
 
-mod common;
-
 use std::sync::Arc;
 
+use crate::common::start_with;
 use afterimage_server::keys::OsEntropy;
 use axum::routing::get;
-use common::start_with;
 use reqwest::StatusCode;
 use serde_json::json;
 use tokio::net::TcpListener;

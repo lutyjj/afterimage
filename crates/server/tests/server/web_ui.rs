@@ -1,7 +1,5 @@
 //! The web UI's files as the server sends them to browsers.
 
-mod common;
-
 use std::sync::Arc;
 
 use afterimage_server::keys::OsEntropy;
@@ -21,7 +19,7 @@ fn web_dir() -> TempDir {
 #[tokio::test]
 async fn the_shell_is_sent_whole_even_to_a_browser_holding_validators() {
     let web = web_dir();
-    let server = common::start_with(
+    let server = crate::common::start_with(
         Arc::new(OsEntropy),
         &["--web-dir", web.path().to_str().unwrap()],
     )
@@ -46,7 +44,7 @@ async fn the_shell_is_sent_whole_even_to_a_browser_holding_validators() {
 #[tokio::test]
 async fn hashed_assets_are_kept_and_a_missing_one_is_not_the_shell() {
     let web = web_dir();
-    let server = common::start_with(
+    let server = crate::common::start_with(
         Arc::new(OsEntropy),
         &["--web-dir", web.path().to_str().unwrap()],
     )

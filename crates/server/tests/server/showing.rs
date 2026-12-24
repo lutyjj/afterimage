@@ -1,10 +1,9 @@
 //! What claimed devices show: screens drawn from data sources, served to the
 //! firmware as images it downloads with its key, and previews for the editor.
 
-mod common;
-
 use std::sync::{Arc, Mutex};
 
+use crate::common::{FIRMWARE, READINGS, mac, start, start_with_secrets};
 use afterimage_server::clock::SystemClock;
 use afterimage_server::devices::{Devices, Showing, Step};
 use afterimage_server::playlists::Playlists;
@@ -13,7 +12,6 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::routing::get;
-use common::{FIRMWARE, READINGS, mac, start, start_with_secrets};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 
@@ -83,7 +81,7 @@ fn weather(url: &str) -> Value {
     })
 }
 
-async fn screen(server: &common::Server, name: &str, document: Value) -> i64 {
+async fn screen(server: &crate::common::Server, name: &str, document: Value) -> i64 {
     let (status, body) = server
         .call(
             "POST",
@@ -95,7 +93,7 @@ async fn screen(server: &common::Server, name: &str, document: Value) -> i64 {
     body["screen"]["id"].as_i64().unwrap()
 }
 
-async fn playlist(server: &common::Server, name: &str, screens: &[i64]) -> i64 {
+async fn playlist(server: &crate::common::Server, name: &str, screens: &[i64]) -> i64 {
     let (status, body) = server
         .call(
             "POST",
@@ -108,7 +106,7 @@ async fn playlist(server: &common::Server, name: &str, screens: &[i64]) -> i64 {
 }
 
 async fn set_schedule(
-    server: &common::Server,
+    server: &crate::common::Server,
     device: i64,
     schedule: Value,
 ) -> (StatusCode, Value) {
@@ -122,7 +120,7 @@ async fn set_schedule(
 }
 
 /// Gives the device a playlist of these screens to show usually.
-async fn play(server: &common::Server, device: i64, screens: &[i64]) -> i64 {
+async fn play(server: &crate::common::Server, device: i64, screens: &[i64]) -> i64 {
     let id = playlist(server, "Usual", screens).await;
     let (status, body) =
         set_schedule(server, device, json!({ "playlistId": id, "slots": [] })).await;
@@ -131,7 +129,7 @@ async fn play(server: &common::Server, device: i64, screens: &[i64]) -> i64 {
 }
 
 /// Replaces the playlist's screens, keeping its name.
-async fn refill(server: &common::Server, playlist: i64, screens: &[i64]) {
+async fn refill(server: &crate::common::Server, playlist: i64, screens: &[i64]) {
     let (status, body) = server
         .call(
             "PUT",
@@ -143,7 +141,7 @@ async fn refill(server: &common::Server, playlist: i64, screens: &[i64]) {
 }
 
 /// The image a check-in names, downloaded as firmware does, with the key.
-async fn download(server: &common::Server, answer: &Value, key: &str) -> reqwest::Response {
+async fn download(server: &crate::common::Server, answer: &Value, key: &str) -> reqwest::Response {
     server
         .http
         .get(answer["image_url"].as_str().unwrap())
@@ -240,7 +238,7 @@ async fn only_the_device_the_image_was_drawn_for_downloads_it() {
         StatusCode::NOT_FOUND
     );
     assert_eq!(
-        download(&server, &answer, common::UNKNOWN_KEY)
+        download(&server, &answer, crate::common::UNKNOWN_KEY)
             .await
             .status(),
         StatusCode::UNAUTHORIZED
@@ -740,7 +738,7 @@ async fn a_new_name_alone_leaves_a_playlist_where_its_devices_stand() {
 
 /// The stores a check-in uses, on the server's own database, so a test can
 /// stand between a check-in's reads and its record.
-async fn stores(server: &common::Server) -> (Devices, Playlists) {
+async fn stores(server: &crate::common::Server) -> (Devices, Playlists) {
     let pool = afterimage_server::database::open(&server.data.path().join("afterimage.db"))
         .await
         .unwrap();
@@ -932,7 +930,11 @@ async fn a_display_that_can_no_longer_be_drawn_falls_back_by_the_panel_size() {
     assert_eq!(info.bit_depth, png::BitDepth::Two);
 }
 
-async fn set_sleep(server: &common::Server, device: i64, sleep: Value) -> (StatusCode, Value) {
+async fn set_sleep(
+    server: &crate::common::Server,
+    device: i64,
+    sleep: Value,
+) -> (StatusCode, Value) {
     server
         .call(
             "PUT",
@@ -942,7 +944,7 @@ async fn set_sleep(server: &common::Server, device: i64, sleep: Value) -> (Statu
         .await
 }
 
-async fn device(server: &common::Server, id: i64) -> Value {
+async fn device(server: &crate::common::Server, id: i64) -> Value {
     server
         .call("GET", &format!("/manage/devices/{id}"), None)
         .await
@@ -1211,7 +1213,7 @@ async fn the_current_screen_counts_down_to_the_wake_the_check_in_asked_for() {
     );
 }
 
-async fn update(server: &common::Server, id: i64, changes: Value) -> (StatusCode, Value) {
+async fn update(server: &crate::common::Server, id: i64, changes: Value) -> (StatusCode, Value) {
     server
         .call("PATCH", &format!("/manage/devices/{id}"), Some(changes))
         .await

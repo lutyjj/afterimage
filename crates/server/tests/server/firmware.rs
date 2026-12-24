@@ -2,13 +2,11 @@
 //! install request, the check-in answer that carries it, the image the device
 //! downloads, and the check-in that shows whether it installed.
 
-mod common;
-
 use std::fmt::Write;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use common::{READINGS, Server, app_image, flash_image, mac, start, until};
+use crate::common::{READINGS, Server, app_image, flash_image, mac, start, until};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};

@@ -1,8 +1,6 @@
 //! The management API as the web UI uses it, over the assembled server.
 
-mod common;
-
-use common::{READINGS, mac, start};
+use crate::common::{READINGS, mac, start};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 use sqlx::Row;
@@ -309,7 +307,7 @@ fn document() -> Value {
     })
 }
 
-async fn create_screen(server: &common::Server, name: &str) -> i64 {
+async fn create_screen(server: &crate::common::Server, name: &str) -> i64 {
     let (status, body) = server
         .call(
             "POST",
@@ -321,7 +319,7 @@ async fn create_screen(server: &common::Server, name: &str) -> i64 {
     body["screen"]["id"].as_i64().unwrap()
 }
 
-async fn create_playlist(server: &common::Server, name: &str, screens: &[i64]) -> i64 {
+async fn create_playlist(server: &crate::common::Server, name: &str, screens: &[i64]) -> i64 {
     let (status, body) = server
         .call(
             "POST",
@@ -568,10 +566,9 @@ async fn display_models_carry_the_colors_their_palettes_show() {
 
 #[tokio::test]
 async fn the_server_names_its_time_zone_and_secrets_but_no_secret_values() {
-    let server = common::start_with_secrets(afterimage_server::secrets::Secrets::from_vars([(
-        "AFTERIMAGE_SECRET_HA_TOKEN".into(),
-        "token-value".into(),
-    )]))
+    let server = crate::common::start_with_secrets(afterimage_server::secrets::Secrets::from_vars(
+        [("AFTERIMAGE_SECRET_HA_TOKEN".into(), "token-value".into())],
+    ))
     .await;
     server.sign_up().await;
     let response = server
