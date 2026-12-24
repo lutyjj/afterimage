@@ -57,29 +57,19 @@ const CONTRACT: &str = include_str!(concat!(
 ));
 
 /// The broker to publish to: the deployment's, or else the one the
-/// administrator saved, or none until one is saved. A saved broker the server
-/// cannot read, such as an address with a query, leaves publishing off, so the
-/// web UI that corrects it still starts.
+/// administrator saved, or none until one is saved.
 async fn broker(config: &Config, saved: &Saved) -> Result<Option<telemetry::Settings>, Error> {
     if let Some(settings) = config.mqtt() {
         return Ok(Some(settings));
     }
-    let Some(saved) = saved
+    let unusable = |error: String| Error::Settings(format!("the saved MQTT broker: {error}"));
+    saved
         .get()
         .await
-        .map_err(|error| Error::Settings(format!("the saved MQTT broker: {error}")))?
-    else {
-        return Ok(None);
-    };
-    Ok(saved
-        .settings(config.public_url.clone())
-        .inspect_err(|reason| {
-            tracing::warn!(
-                %reason,
-                "the saved MQTT broker's address cannot be used; publishing stays off until the administrator saves another"
-            );
-        })
-        .ok())
+        .map_err(|error| unusable(error.to_string()))?
+        .map(|saved| saved.settings(config.public_url.clone()))
+        .transpose()
+        .map_err(unusable)
 }
 
 /// The zone the settings name, or else the host's. Schedule times and dates on

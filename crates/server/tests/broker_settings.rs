@@ -306,28 +306,6 @@ async fn a_saved_broker_holds_after_a_restart() {
 }
 
 #[tokio::test]
-async fn a_saved_broker_the_server_cannot_read_leaves_publishing_off() {
-    let server = start().await;
-    server.sign_up().await;
-    // An address with a query, which an earlier release took and this one refuses.
-    let pool = server.database().await;
-    sqlx::query(
-        "INSERT INTO mqtt_settings (id, url, topic, discovery_prefix, updated_at)
-         VALUES (1, 'mqtt://broker.example.test:1883?client_id=other', 'afterimage', 'homeassistant', 0)",
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
-
-    let restarted = server.again(&[]).await;
-    let credentials = json!({ "username": "ada", "password": "correct horse battery" });
-    restarted
-        .call("POST", "/manage/auth/password", Some(credentials))
-        .await;
-    assert_eq!(settings(&restarted).await["connection"], "off");
-}
-
-#[tokio::test]
 async fn a_saved_address_names_the_port_the_client_connects_to() {
     let server = start().await;
     server.sign_up().await;
