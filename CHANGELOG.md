@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.6](https://github.com/lutyjj/afterimage/compare/v0.1.5...v0.1.6) (2026-12-24)
+
+
+### Features
+
+* let a template name a value before it gives it ([08f0429](https://github.com/lutyjj/afterimage/commit/08f04293eb9c08d96cf1b8d8092126a5d1d40fd4)), closes [#5](https://github.com/lutyjj/afterimage/issues/5)
+
+
+### Bug Fixes
+
+* **server:** keep the sources' problems when a drawing cannot resolve ([84b1548](https://github.com/lutyjj/afterimage/commit/84b1548532ad4e783fcfafdc4c79e6e6a1633b7b)), closes [#7](https://github.com/lutyjj/afterimage/issues/7)
+
 ## [0.1.5](https://github.com/lutyjj/afterimage/compare/v0.1.4...v0.1.5) (2026-12-19)
 
 
