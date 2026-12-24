@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
   <!-- The comet: a light, and the afterimage it leaves behind as it moves on,
        dissolving into halftone dots on one 8-unit grid, at 88% of a night
-       disc. This is the one drawing of the icon; tools/icons renders the
+       disc. This is the one drawing of the icon; `nix run .#icons` renders the
        PNGs from it. -->
   <circle cx="48" cy="48" r="48" fill="#132a38"/>
   <g transform="translate(5.76 5.76) scale(0.88)">

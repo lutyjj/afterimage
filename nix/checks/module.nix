@@ -12,7 +12,7 @@ testers.runNixOSTest {
   name = "afterimage-module";
 
   nodes.machine = {
-    imports = [ ./module.nix ];
+    imports = [ ../module.nix ];
     services.afterimage = {
       enable = true;
       package = afterimage;

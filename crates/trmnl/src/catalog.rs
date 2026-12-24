@@ -1,5 +1,5 @@
 //! TRMNL's catalogue of display models and palettes, from the snapshot in
-//! `catalog/` that `tools/trmnl-catalog` refreshes from `GET /api/models` and
+//! `catalog/` that `nix run .#trmnl-catalog` refreshes from `GET /api/models` and
 //! `GET /api/palettes`.
 
 use std::sync::LazyLock;

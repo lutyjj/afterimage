@@ -1,7 +1,7 @@
 //! The device API model against TRMNL's published document.
 //!
 //! The excerpt in `model/trmnl/device-api.json` is the oracle for names, paths,
-//! requirements and response types; `tools/trmnl-excerpt` refreshes it. Header
+//! requirements and response types; `nix run .#trmnl-excerpt` refreshes it. Header
 //! types are the one deliberate difference: the model takes every header as text
 //! (see `model/smithy/device.smithy`).
 
@@ -10,7 +10,7 @@ use std::path::Path;
 use afterimage_conformance::{Contract, Excerpt, extract_all};
 
 fn trmnl() -> Contract {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../trmnl/device-api.json");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../model/trmnl/device-api.json");
     let text = std::fs::read_to_string(&path).expect("model/trmnl/device-api.json exists");
     serde_json::from_str::<Excerpt>(&text)
         .expect("the excerpt parses")
@@ -20,7 +20,7 @@ fn trmnl() -> Contract {
 fn model() -> Contract {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../gen/device-api.openapi.json");
     let text = std::fs::read_to_string(&path)
-        .unwrap_or_else(|_| panic!("{} exists: run tools/generate", path.display()));
+        .unwrap_or_else(|_| panic!("{} exists: run nix run .#generate", path.display()));
     let document = serde_json::from_str(&text).expect("the generated document parses");
     extract_all(&document).expect("the generated document has a device contract")
 }

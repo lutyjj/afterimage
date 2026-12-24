@@ -77,10 +77,7 @@ class Release:
     """The pinned files of TRMNL's release, by the last part of their URL."""
 
     def __init__(self, directory: Path, pins: Path):
-        self.files = {
-            url.rsplit("/", 1)[1]: directory / digest
-            for url, digest in json.loads(pins.read_text()).items()
-        }
+        self.files = {url.rsplit("/", 1)[1]: directory / digest for url, digest in json.loads(pins.read_text()).items()}
 
     def route(self, route):
         name = route.request.url.rsplit("/", 1)[1]
@@ -110,8 +107,14 @@ class Catalog:
         model, palette = self.models[model_name], self.palettes[palette_id]
         css = model["css"]
         classes = " ".join(
-            ["screen", css["classes"]["device"], css["classes"]["size"], css["classes"]["density"],
-             palette["framework_class"], "screen--fonts-trmnl"]
+            [
+                "screen",
+                css["classes"]["device"],
+                css["classes"]["size"],
+                css["classes"]["density"],
+                palette["framework_class"],
+                "screen--fonts-trmnl",
+            ]
         )
         variables = "; ".join(f"{name}: {value}" for name, value in css.get("variables", []))
         return model, palette, classes, variables
@@ -135,9 +138,7 @@ class Server:
             "RUST_LOG": "warn",
         }
         self.process = subprocess.Popen([binary], env=environment)
-        self.http = urllib.request.build_opener(
-            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
-        )
+        self.http = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         try:
             self.start()
         except BaseException:
@@ -154,8 +155,7 @@ class Server:
                 if time.monotonic() > deadline or self.process.poll() is not None:
                     raise RuntimeError("the server did not start")
                 time.sleep(0.1)
-        self.post("/manage/auth/first-account",
-                  {"name": "Parity", "username": "parity", "password": "parity-harness"})
+        self.post("/manage/auth/first-account", {"name": "Parity", "username": "parity", "password": "parity-harness"})
 
     def post(self, path: str, body) -> dict:
         request = urllib.request.Request(
@@ -168,8 +168,7 @@ class Server:
 
     def draw(self, document: dict, profile: str) -> Image.Image:
         model, palette = profile.split("/")
-        answer = self.post("/manage/preview",
-                           {"document": document, "display": {"model": model, "palette": palette}})
+        answer = self.post("/manage/preview", {"document": document, "display": {"model": model, "palette": palette}})
         if answer["problems"]:
             raise ValueError(f"Afterimage cannot draw it: {answer['problems']}")
         return Image.open(io.BytesIO(base64.b64decode(answer["image"])))
@@ -205,7 +204,9 @@ def quantize(png: bytes, grays: int) -> Image.Image:
         steps, depth = ["-colorspace", "Gray", "-dither", "None", "-posterize", str(grays)], {4: "2", 16: "4"}[grays]
     reduced = subprocess.run(
         ["magick", "png:-", *steps, "-alpha", "off", "-depth", depth, "-type", "Palette", "png:-"],
-        input=png, capture_output=True, check=True,
+        input=png,
+        capture_output=True,
+        check=True,
     ).stdout
     return Image.open(io.BytesIO(reduced))
 

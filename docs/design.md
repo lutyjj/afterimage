@@ -30,13 +30,13 @@ Components depend on each other only through generated code, except that Rust cr
 | Path | Owns |
 |---|---|
 | `model/smithy/` | Contract |
-| `model/conformance/` | Conformance test, `tools/trmnl-excerpt` extractor |
 | `crates/trmnl/` | Firmware protocol, snapshot of TRMNL's models and palettes |
 | `crates/server/` | APIs, schedules, SQLite, MQTT; sign-in and MCP from [eyelet](https://github.com/lutyjj/eyelet) |
 | `crates/render-typst/` | Typst renderer |
+| `crates/conformance/` | Conformance test, `nix run .#trmnl-excerpt` extractor |
 | `tools/tokens/` | Design token generator |
 | `web/` | Web UI on [linen](https://github.com/lutyjj/linen) |
-| `deploy/nix/` | Packages, release image, dev shell, NixOS module |
+| `nix/` | Packages, checks, release image, dev shell, formatter, NixOS module |
 
 ## Devices
 

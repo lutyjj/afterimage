@@ -1,4 +1,5 @@
 {
+  lib,
   dockerTools,
   afterimage,
 }:
@@ -8,7 +9,10 @@
 # keeps its database, images and firmware cache in the /data volume. /tmp is
 # where SQLite spills a large sort. The image has no /etc/localtime, so `TZ`
 # names the server's time zone, UTC unless a deployment sets another.
-dockerTools.buildLayeredImage {
+#
+# The package is a program that writes the image to standard output, so the store
+# keeps no copy of its layers: `nix build .#container && ./result | docker load`.
+dockerTools.streamLayeredImage {
   name = "afterimage";
   tag = afterimage.version;
   contents = [ dockerTools.caCertificates ];
@@ -18,7 +22,7 @@ dockerTools.buildLayeredImage {
     chmod 1777 tmp
   '';
   config = {
-    Entrypoint = [ "${afterimage}/bin/afterimage" ];
+    Entrypoint = [ (lib.getExe afterimage) ];
     User = "1000:1000";
     Env = [
       "AFTERIMAGE_BIND=0.0.0.0:8080"

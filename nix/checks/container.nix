@@ -15,7 +15,7 @@ testers.runNixOSTest {
       backend = "podman";
       containers.afterimage = {
         image = "afterimage:${container.imageTag}";
-        imageFile = container;
+        imageStream = container;
         ports = [ "8080:8080" ];
         volumes = [ "afterimage:/data" ];
         environment.TZ = "Europe/Berlin";

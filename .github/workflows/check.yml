@@ -1,9 +1,8 @@
 name: Check
 
-# Every push to main and every pull request runs the flake's checks: the
-# server's and the web UI's builds with their tests, clippy and rustfmt, the
-# token generator's test, the parity harness's build, the release image, and
-# the NixOS module booted in a VM.
+# Every push to main and every pull request runs the flake's checks: every
+# package's build, the Rust and web tests, clippy, the type checker and the
+# formatters, and the release image and the NixOS module, each in a VM.
 on:
   push:
     branches: [main]

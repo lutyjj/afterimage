@@ -26,7 +26,9 @@ let
   # gives the same answer. Drop the pin and the descriptor once a codegen-server
   # release resolves without them.
   plugins = stdenvNoCC.mkDerivation {
-    name = "afterimage-smithy-plugins-${builtins.substring 0 12 (builtins.hashString "sha256" (builtins.toJSON maven))}";
+    name = "afterimage-smithy-plugins-${
+      builtins.substring 0 12 (builtins.hashString "sha256" (builtins.toJSON maven))
+    }";
     src = fs.toSource {
       inherit root;
       fileset = buildConfig;
@@ -65,6 +67,9 @@ let
     outputHash = "sha256-RtJZz95btaRAPltHyEliuIRBaN1ALkRo6MNEE/U/QPc=";
   };
 in
+# What the builds read of the API model, as gen/ holds it in a checkout: for each
+# service its Rust server crate and its OpenAPI document, and the management API's
+# TypeScript client.
 stdenvNoCC.mkDerivation {
   pname = "afterimage-contract";
   version = "0.1.0";
@@ -74,23 +79,26 @@ stdenvNoCC.mkDerivation {
     fileset = fs.unions [
       buildConfig
       ../../model/smithy
-      ../../tools/generate
     ];
   };
   nativeBuildInputs = [ smithy-cli ];
 
   env.SMITHY_MAVEN_REPOS = "file://${plugins}";
 
-  # tools/generate owns the layout of gen/, in a checkout and here.
   buildPhase = ''
     runHook preBuild
-    HOME=$TMPDIR SMITHY_MAVEN_CACHE=$TMPDIR/maven sh tools/generate contract
+    HOME=$TMPDIR SMITHY_MAVEN_CACHE=$TMPDIR/maven smithy build
     runHook postBuild
   '';
 
   installPhase = ''
     runHook preInstall
-    cp -r gen $out
+    mkdir $out
+    cp -r build/smithy/device/rust-server-codegen $out/device-api
+    cp build/smithy/device/openapi/DeviceApi.openapi.json $out/device-api.openapi.json
+    cp -r build/smithy/management/rust-server-codegen $out/management-api
+    cp build/smithy/management/openapi/Management.openapi.json $out/management-api.openapi.json
+    cp -r build/smithy/management/typescript-client-codegen $out/management-client
     runHook postInstall
   '';
 

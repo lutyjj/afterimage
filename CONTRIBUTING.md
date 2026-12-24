@@ -4,7 +4,7 @@ You'll need [Nix](https://nixos.org/download/) with flakes; `nix develop` has ev
 
 ```sh
 nix develop
-tools/generate                                                  # gen/ from the Smithy model and TRMNL's design system
+nix run .#generate                                              # gen/ from the Smithy model and TRMNL's design system
 pnpm install
 AFTERIMAGE_DATA_DIR=build/data cargo run -p afterimage-server   # APIs on :8080
 pnpm --filter afterimage-web dev                                 # web UI on :5173, proxied to :8080 or $AFTERIMAGE_SERVER
@@ -12,20 +12,22 @@ pnpm --filter afterimage-web dev                                 # web UI on :51
 
 | Command | Does |
 |---|---|
-| `cargo test --workspace` | Rust tests, including conformance with TRMNL's API |
-| `pnpm --filter afterimage-web check` | Web UI formatting, types and tests |
+| `cargo nextest run` | Rust tests, including conformance with TRMNL's API |
+| `pnpm --filter afterimage-web test`, `typecheck` | Web UI tests and types |
+| `nix fmt` | Formats everything |
 | `nix flake check` | Everything CI runs: builds, tests, lints, release image, NixOS VM test |
+| `nix build .#container && ./result \| docker load` | Builds the release image |
 | `nix run .#parity [CASE...]` | Compares renders with TRMNL's into `build/parity/` |
-| `tools/trmnl-excerpt`, `tools/trmnl-catalog` | Refresh TRMNL's device API excerpt and model catalog |
-| `tools/icons` | Renders the PNG icons from `web/public/icon.svg`, the one drawing of the icon |
+| `nix run .#trmnl-excerpt`, `nix run .#trmnl-catalog` | Refresh TRMNL's device API excerpt and model catalog |
+| `nix run .#icons` | Renders the PNG icons from `web/public/icon.svg`, the one drawing of the icon |
 
-API changes start in `model/smithy/`, then `tools/generate`. `gen/` is generated, so don't edit it by hand.
+API changes start in `model/smithy/`, then `nix run .#generate`. `gen/` is generated, so don't edit it by hand.
 
 ## Dependencies
 
 | Change | Then |
 |---|---|
-| Web UI package or [linen](https://github.com/lutyjj/linen/releases) release (`pnpm --filter afterimage-web add <tarball URL>`) | Set `hash = lib.fakeHash;` in `deploy/nix/web.nix`, run `nix build .#web`, paste the reported hash |
+| Web UI package or [linen](https://github.com/lutyjj/linen/releases) release (`pnpm --filter afterimage-web add <tarball URL>`) | Set `hash = lib.fakeHash;` in `nix/pnpm-workspace.nix`, run `nix build .#web`, paste the reported hash |
 | [eyelet](https://github.com/lutyjj/eyelet/releases) release | Set its tag on both crates in `crates/server/Cargo.toml` and run `cargo update eyelet-auth eyelet-mcp`. A changed `schema.sql` needs a new migration, and a changed route or field a change in `web/src/app/auth.ts` |
 | TRMNL design system release | Edit `tools/tokens/generate.py`, run `nix run .#tokens -- crates/trmnl/catalog build/tokens`, pin each printed SHA-256 in `tools/trmnl-release.json` |
 

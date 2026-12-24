@@ -36,7 +36,8 @@ any Rust project may use the shared library `crates/trmnl`, the server links the
 renderer library `crates/render-typst`, which draws in its process, and the web
 UI signs in through the routes of `eyelet-auth`. The Rust projects share one
 Cargo workspace, so every Cargo command needs `gen/` (the contract and the
-renderer's design): run `tools/generate` first in a fresh checkout.
+renderer's design): run `nix run .#generate` first in a fresh checkout and after
+each change to the model.
 
 The flake owns the toolchains; do not install unmanaged versions on the host.
 [CONTRIBUTING.md](CONTRIBUTING.md) lists the commands.

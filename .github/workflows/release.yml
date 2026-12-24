@@ -1,11 +1,10 @@
 name: Release
 
 # Publishes a release Release Please has tagged and drafted: builds the image on
-# each architecture from the locked dependencies, which runs the web UI's tests,
-# publishes it to the GitHub Container Registry under the version and `latest`,
-# attaches the management API's OpenAPI document for scripts and publishes the
-# release. Release Please calls it; run it by hand with a tag to publish that
-# tag again.
+# each architecture from the locked dependencies, publishes it to the GitHub
+# Container Registry under the version and `latest`, attaches the management
+# API's OpenAPI document for scripts and publishes the release. Release Please
+# calls it; run it by hand with a tag to publish that tag again.
 on:
   workflow_call:
     inputs:
@@ -68,12 +67,12 @@ jobs:
           ARCH: ${{ matrix.arch }}
           REGISTRY_USER: ${{ github.actor }}
           REGISTRY_PASSWORD: ${{ github.token }}
-        # The source is the archive this job built, so there is no signature
-        # for a policy to check.
+        # The source is the image this job built, which its package writes to
+        # standard output, so there is no signature for a policy to check.
         run: |
           skopeo() { nix run --inputs-from . nixpkgs#skopeo -- --insecure-policy "$@"; }
           echo "$REGISTRY_PASSWORD" | skopeo login ghcr.io --username "$REGISTRY_USER" --password-stdin
-          skopeo copy docker-archive:result "docker://ghcr.io/${GITHUB_REPOSITORY,,}:${TAG#v}-$ARCH"
+          ./result | skopeo copy docker-archive:/dev/stdin "docker://ghcr.io/${GITHUB_REPOSITORY,,}:${TAG#v}-$ARCH"
 
   release:
     needs: image

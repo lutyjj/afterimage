@@ -1,5 +1,5 @@
-# The web UI, and the TypeScript client tools/generate writes for it, whose
-# dependencies the web UI's build needs.
+# The web UI, and the TypeScript client generated for it, whose dependencies the
+# web UI's build needs.
 packages:
   - web
   - gen/management-client

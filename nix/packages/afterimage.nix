@@ -13,9 +13,7 @@ runCommand "afterimage-${server.version}"
   {
     nativeBuildInputs = [ makeBinaryWrapper ];
     inherit (server) version;
-    meta = server.meta // {
-      mainProgram = "afterimage";
-    };
+    inherit (server) meta;
   }
   ''
     makeWrapper ${lib.getExe server} $out/bin/afterimage \

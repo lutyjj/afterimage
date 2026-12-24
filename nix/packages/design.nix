@@ -2,7 +2,7 @@
   lib,
   runCommand,
   tokens,
-  trmnlRelease,
+  trmnl-release,
 }:
 
 # The renderer's design: TRMNL's design tokens for every profile of the
@@ -12,5 +12,5 @@
 # for the same pins.
 runCommand "afterimage-design" { } ''
   export HOME=$TMPDIR
-  ${lib.getExe tokens} ${../../crates/trmnl/catalog} $out ${trmnlRelease}
+  ${lib.getExe tokens} ${../../crates/trmnl/catalog} $out ${trmnl-release}
 ''

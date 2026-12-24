@@ -70,8 +70,10 @@ PAINT_MARKUP = """
 """
 # The chart series ramp, one element painted with each slot, as TRMNLPaint.series
 # reads the slots.
-SERIES_SLOT = ('<div class="chart-series-{0}" style="background-color: var(--framework-chart-series-{0}-color); '
-               'background-image: var(--framework-chart-series-{0}-image)"></div>')
+SERIES_SLOT = (
+    '<div class="chart-series-{0}" style="background-color: var(--framework-chart-series-{0}-color); '
+    'background-image: var(--framework-chart-series-{0}-image)"></div>'
+)
 # Paint name: the element's selector within the markup, with the pseudo-element
 # that paints it where one does.
 PAINTS = {
@@ -105,14 +107,21 @@ PAINTS = {
 # How each component is spaced, read from the release's own markup like the
 # paints: titles, descriptions and every label size and style, on their own and
 # inside an item, the item, and the parts of tables and progress indicators.
-LABELS = [(size, style) for size in ("small", "base", "large", "xlarge", "xxlarge")
-          for style in ("plain", "outline", "underline", "gray", "filled")]
-TEXT = {"title": "title", "description": "description",
-        **{f"label-{size}-{style}": f"label.label--{size}.label--{style}" for size, style in LABELS}}
+LABELS = [
+    (size, style)
+    for size in ("small", "base", "large", "xlarge", "xxlarge")
+    for style in ("plain", "outline", "underline", "gray", "filled")
+]
+TEXT = {
+    "title": "title",
+    "description": "description",
+    **{f"label-{size}-{style}": f"label.label--{size}.label--{style}" for size, style in LABELS},
+}
 TEXT_MARKUP = "".join(f'<span class="{" ".join(classes.split("."))}">T</span>' for classes in TEXT.values())
-BOX_MARKUP = (f'<div class="layout layout--col">{TEXT_MARKUP}</div>'
-              f'<div class="item"><div class="meta"></div><div class="content">{TEXT_MARKUP}</div></div>'
-              + PAINT_MARKUP)
+BOX_MARKUP = (
+    f'<div class="layout layout--col">{TEXT_MARKUP}</div>'
+    f'<div class="item"><div class="meta"></div><div class="content">{TEXT_MARKUP}</div></div>' + PAINT_MARKUP
+)
 BOXES = {
     "item": ".item",
     "item-meta": ".item .meta",
@@ -462,10 +471,7 @@ def main(catalog: Path, output: Path) -> None:
     (output / "tokens.json").write_text(json.dumps(document, indent=1, sort_keys=True) + "\n")
     (output / "LICENSE").write_bytes(pinned(FRAMEWORK_LICENSE))
     fonts(output, families)
-    print(
-        f"{len(chosen)} profiles, {len(sets)} token sets, {len(tiles)} tiles, "
-        f"fonts: {', '.join(sorted(families))}"
-    )
+    print(f"{len(chosen)} profiles, {len(sets)} token sets, {len(tiles)} tiles, fonts: {', '.join(sorted(families))}")
 
 
 if __name__ == "__main__":

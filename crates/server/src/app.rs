@@ -49,7 +49,7 @@ pub const AUTH_PATH: &str = "/manage/auth";
 /// Answers for exactly the credentials the management API takes.
 const ACCOUNT_PATH: &str = "/manage/auth/account";
 
-/// The management API's contract as this build serves it, from `tools/generate`,
+/// The management API's contract as this build serves it, from `nix run .#generate`,
 /// whose operations tagged `mcp` are the MCP endpoint's tools.
 const CONTRACT: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),

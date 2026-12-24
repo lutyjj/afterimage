@@ -7,7 +7,7 @@
 //! whose views are resolved screens or `null` for an empty view. The Typst
 //! library in `src/typst/` draws each component from the design tokens that
 //! `tools/tokens` resolves from TRMNL's design system for the display's profile
-//! (`gen/design/tokens.json`, which `tools/generate` writes), with the fonts of
+//! (`gen/design/tokens.json`, which `nix run .#generate` writes), with the fonts of
 //! that release (`gen/design/fonts/`).
 //! Images arrive as bytes under the keys the screen's `url` members name.
 
