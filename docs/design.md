@@ -126,7 +126,7 @@ With a broker set, each claimed device appears in Home Assistant through MQTT di
 A screen is a document of data sources and components. It reads the same as JSON, YAML and in the API.
 
 - A data source is an HTTP request answering JSON. It can read `secrets.NAME` from `AFTERIMAGE_SECRET_NAME`; every account can use every secret.
-- Text properties are MiniJinja templates reading each source, `now()` and `device`. A single-expression template keeps its type.
+- Text properties are MiniJinja templates reading each source, `now()` and `device`. A template that prints one value and nothing else keeps its type.
 - `choose` picks one of two components by a template's truth.
 - `halfVertical`, `halfHorizontal` and `quadrant` hold what the screen shows in a mashup's view of that size. A view without its own shows `content`.
 

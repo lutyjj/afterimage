@@ -9,14 +9,17 @@ string ScreenName
 
 /// A MiniJinja template (Jinja syntax), rendered when the screen is drawn.
 ///
-/// Text without `{{` is itself. A template that is exactly one `{{ expression }}`
-/// keeps the expression's value, so `{{ forecast | map(attribute='temperature') }}`
-/// is a list; any other template is text. Templates read every data source by its
-/// name, `now()` (the time of the render, for filters such as `datetimeformat`)
-/// and `device` (`name`, `width`, `height`). Data source requests also read
-/// `secrets`. Besides the filters of MiniJinja and minijinja-contrib,
-/// `multiply(amount, default)` scales a number as in Home Assistant, so
-/// `map('multiply', 0.01)` turns amounts in minor units into a series.
+/// Text without template syntax is itself. A template that prints one
+/// `{{ expression }}` and nothing else keeps the expression's value, so
+/// `{{ forecast | map(attribute='temperature') }}` is a list; any other template is
+/// text. `{% set %}` prints nothing, so it can name a value first:
+/// `{% set days = forecast | map(attribute='day') | list %}{{ days[:3] }}` is
+/// still a list. Templates read every data source by its name, `now()` (the time
+/// of the render, for filters such as `datetimeformat`) and `device` (`name`,
+/// `width`, `height`). Data source requests also read `secrets`. Besides the
+/// filters of MiniJinja and minijinja-contrib, `multiply(amount, default)` scales a
+/// number as in Home Assistant, so `map('multiply', 0.01)` turns amounts in minor
+/// units into a series.
 @length(max: 4096)
 string Template
 
@@ -568,7 +571,7 @@ integer EachLimit
 /// template can choose a style, such as inverting the cell of today.
 structure Choose {
     /// Tested as Jinja's `if` tests a value: false, nothing, zero and empty text
-    /// or lists are not true. Write the test as one `{{ expression }}`, which keeps
+    /// or lists are not true. Print the test as one `{{ expression }}`, which keeps
     /// its value; text around it makes the template text, which is true unless
     /// empty.
     @required

@@ -779,6 +779,33 @@ async fn a_data_source_cannot_take_a_name_templates_read() {
 }
 
 #[tokio::test]
+async fn a_template_that_names_a_value_first_draws_as_the_value_alone() {
+    let server = start().await;
+    server.sign_up().await;
+    let mut images = Vec::new();
+    for items in ["{{ [1, 2, 3] }}", "{% set days = [1, 2, 3] %}{{ days }}"] {
+        let (status, body) = server
+            .call(
+                "POST",
+                "/manage/preview",
+                Some(json!({
+                    "document": { "content": { "each": {
+                        "items": items,
+                        "content": { "label": { "text": "{{ item }}" } }
+                    } } },
+                    "display": { "model": "og_plus", "palette": "gray-4" }
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{items}: {body}");
+        assert_eq!(body["problems"], json!([]), "{items}");
+        images.push(body["image"].clone());
+    }
+    assert!(images[0].is_string());
+    assert_eq!(images[0], images[1]);
+}
+
+#[tokio::test]
 async fn a_data_source_names_each_header_once_whatever_its_case() {
     let server = start().await;
     server.sign_up().await;

@@ -5,10 +5,10 @@
 //! drawing's bounds.
 //!
 //! Templates are `MiniJinja` (Jinja syntax). Text without template syntax is itself;
-//! a template that is exactly one `{{ expression }}` keeps the expression's value,
-//! so a chart's series can be a list; any other template renders to text. Data
-//! source requests read `secrets`; nothing else does, and every answer and message
-//! has their values redacted, so a secret never reaches the screen or the editor.
+//! a template that prints one value and nothing else keeps the value, so a chart's
+//! series can be a list; any other template renders to text. Data source requests
+//! read `secrets`; nothing else does, and every answer and message has their values
+//! redacted, so a secret never reaches the screen or the editor.
 //! Each problem names where in the document it arose, as a JSON Pointer, so the
 //! editor can point at it.
 //!
@@ -25,7 +25,9 @@ use std::time::Duration;
 use afterimage_render_typst::{Image, Layout, Renderer, ViewSize};
 use afterimage_trmnl::catalog::{Catalog, Model, Palette};
 use minijinja::value::{Kwargs, Serde, Value as Template};
-use minijinja::{Environment, Error, ErrorKind, State, UndefinedBehavior, context};
+use minijinja::{
+    Environment, Error, ErrorKind, State, UndefinedBehavior, context, escape_formatter,
+};
 use reqwest::header::{ACCEPT, CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue};
 use serde_json::{Map, Value, json};
 use tokio::sync::Semaphore;
@@ -185,8 +187,12 @@ pub struct Drawing {
     time_zone: TimeZone,
 }
 
+/// The value a template printed last, which its render's state holds.
+struct Printed(Template);
+
 /// The environment every template renders in: `MiniJinja` with `minijinja-contrib`
-/// and its Python methods, Home Assistant's `multiply`, and `now()`.
+/// and its Python methods, Home Assistant's `multiply`, and `now()`. It notes
+/// each value a template prints as [`Printed`], for [`evaluate`].
 fn templates() -> Environment<'static> {
     let mut templates = Environment::new();
     minijinja_contrib::add_to_environment(&mut templates);
@@ -199,7 +205,30 @@ fn templates() -> Environment<'static> {
     templates.add_function("now", |state: &State| {
         state.lookup("__render_time").unwrap_or_default()
     });
+    templates.set_formatter(|out, state, value| {
+        state
+            .get_or_insert_extension_with(|| Printed(Template::UNDEFINED))
+            .0 = value.clone();
+        escape_formatter(out, state, value)
+    });
     templates
+}
+
+/// What a template gives: the value it prints when it prints nothing beside it
+/// but space, as Jinja's native types keep one, else its text. The value's text
+/// tells, not a count of prints: a `{% set %}` block prints too, into its name.
+fn evaluate(templates: &Environment, template: &str, scope: &Template) -> Result<Value, Error> {
+    let rendered = templates
+        .template_from_str(template)?
+        .render_captured(scope)?;
+    let alone = rendered
+        .state()
+        .get_extension::<Printed>()
+        .filter(|Printed(value)| value.to_string().trim() == rendered.output().trim());
+    Ok(match alone {
+        Some(Printed(value)) => serde_json::to_value(value).unwrap_or(Value::Null),
+        None => Value::String(rendered.into_output()),
+    })
 }
 
 /// Home Assistant's `multiply(value, amount, default)`: a number, or text that
@@ -563,13 +592,6 @@ fn pointer_escape(key: &str) -> String {
     key.replace('~', "~0").replace('/', "~1")
 }
 
-/// The inner expression of a template that is exactly one `{{ expression }}`.
-fn single_expression(text: &str) -> Option<&str> {
-    let inner = text.trim().strip_prefix("{{")?.strip_suffix("}}")?;
-    let inner = inner.trim_start_matches('-').trim_end_matches('-');
-    (!inner.contains("{{") && !inner.contains("}}") && !inner.contains("{%")).then_some(inner)
-}
-
 fn has_template(text: &str) -> bool {
     text.contains("{{") || text.contains("{%") || text.contains("{#")
 }
@@ -655,20 +677,12 @@ impl Resolver {
         self.problems
     }
 
-    /// A template's value: its expression's value, or its text.
+    /// What a template gives, or a problem and nothing.
     fn value(&mut self, text: &str, scope: &Template, path: &str) -> Value {
         if !has_template(text) {
             return Value::String(text.to_owned());
         }
-        let result = match single_expression(text) {
-            Some(expression) => self
-                .templates
-                .compile_expression(expression)
-                .and_then(|compiled| compiled.eval(scope))
-                .map(|value| serde_json::to_value(value).unwrap_or(Value::Null)),
-            None => self.templates.render_str(text, scope).map(Value::String),
-        };
-        result.unwrap_or_else(|error| {
+        evaluate(&self.templates, text, scope).unwrap_or_else(|error| {
             self.problem(path, error.to_string());
             Value::Null
         })
@@ -1122,7 +1136,7 @@ mod tests {
     }
 
     #[test]
-    fn plain_text_stays_text_and_a_single_expression_keeps_its_type() {
+    fn plain_text_stays_text_and_a_value_printed_alone_keeps_its_type() {
         let scope = context! { weather => Template::from(Serde(json!({ "temperature": 7.44, "forecast": [{ "t": 1 }, { "t": 3 }] }))) };
         let document = json!({ "content": { "column": { "children": [
             { "value": { "text": "{{ weather.temperature | round(1) }}°" } },
@@ -1476,10 +1490,40 @@ mod tests {
     }
 
     #[test]
-    fn single_expressions_are_recognised_only_whole() {
-        assert_eq!(single_expression(" {{ a.b }} "), Some(" a.b "));
-        assert_eq!(single_expression("{{ a }} and {{ b }}"), None);
-        assert_eq!(single_expression("{{ a }}°"), None);
+    fn a_template_that_prints_one_value_alone_keeps_it() {
+        let list = json!([1, 2, 3]);
+        for (template, expected) in [
+            (" {{ [1, 2, 3] }} ", list.clone()),
+            ("{% set days = [1, 2, 3] %}{{ days }}", list.clone()),
+            ("{% set days = [1, 2, 3] %}\n{{ days }}\n", list.clone()),
+            (
+                "{% set day %}{{ 1 }}{% endset %}{{ [day | int, 2, 3] }}",
+                list.clone(),
+            ),
+            (
+                "{% if false %}{{ [] }}{% else %}{{ [1, 2, 3] }}{% endif %}",
+                list,
+            ),
+            (
+                "{{ {'day': {'count': 2}} }}",
+                json!({ "day": { "count": 2 } }),
+            ),
+            ("{% set open = false %}{{ open }}", json!(false)),
+            ("{% set none_yet = none %}{{ none_yet }}", Value::Null),
+            // Anything printed beside the value makes the template text.
+            (
+                "{% set days = [1, 2, 3] %}{{ days }} days",
+                json!("[1, 2, 3] days"),
+            ),
+            ("{% set day = 1 %}{{ day }}{{ day }}", json!("11")),
+            ("{% set day = 1 %}{{ day }}°", json!("1°")),
+            ("{% set day = 1 %}", json!("")),
+        ] {
+            let mut resolver = resolver();
+            let value = resolver.value(template, &context! {}, "/content");
+            assert_eq!(resolver.finish(), [], "{template}");
+            assert_eq!(value, expected, "{template}");
+        }
     }
 
     /// Draws a document whose data source fails without a request, and whose

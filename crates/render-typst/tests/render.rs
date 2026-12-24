@@ -480,8 +480,8 @@ fn a_missing_image_or_value_leaves_the_rest_of_the_screen() {
 
 #[test]
 fn a_value_a_template_kept_shows_as_the_text_jinja_writes() {
-    // A template that is exactly one `{{ expression }}` keeps its value, so text
-    // can arrive as a boolean or a number.
+    // A template that prints one value and nothing else keeps it, so text can
+    // arrive as a boolean or a number.
     let drawn = |text: Value| {
         render(
             &screen_of(&json!({ "label": { "text": text, "size": "base", "style": "plain" } })),
