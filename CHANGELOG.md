@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.2.0](https://github.com/lutyjj/afterimage/compare/v0.1.6...v0.2.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* **server:** Sign-in and access tokens moved out of the management API's document, and some of their paths and fields changed:
+    * `GET /manage/auth` is `GET /manage/auth/options`
+    * `GET /manage/account` is `GET /manage/auth/account`
+    * `/manage/account/tokens` is `/manage/auth/tokens`
+    * a token says `readOnly`, true or false, instead of `scope`
+    * a token can no longer list tokens
+
+### Features
+
+* **server:** take sign-in and MCP from eyelet ([1d7a975](https://github.com/lutyjj/afterimage/commit/1d7a9751771d7457121f6a5f087f8d95daeee6aa))
+
 ## [0.1.6](https://github.com/lutyjj/afterimage/compare/v0.1.5...v0.1.6) (2026-12-24)
 
 
