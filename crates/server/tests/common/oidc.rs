@@ -128,6 +128,8 @@ pub struct Provider {
 impl Provider {
     /// A provider on a free local port, at `clock`'s time.
     pub async fn start(clock: Arc<ManualClock>) -> Self {
+        // Made here, since a request that waits for them can run out of its time.
+        LazyLock::force(&KEYS);
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let provider = Self {
             url: format!("http://{}", listener.local_addr().unwrap()),
