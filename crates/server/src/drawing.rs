@@ -1348,31 +1348,51 @@ mod tests {
         cut
     }
 
-    #[tokio::test]
-    async fn resolving_hands_the_drawing_deadline_to_the_templates() {
-        // A drawing past its deadline still gets a free place, and its templates
-        // then stop at once.
+    /// Resolves a one-label document of a drawing that ends `by`, and answers its
+    /// content with the problems found.
+    async fn resolve_by(mut resolver: Resolver, by: Instant) -> (Value, Vec<Problem>) {
         let drawing = Drawing::new(Secrets::from_vars([]), TimeZone::named("UTC").unwrap());
-        let by = Instant::now().checked_sub(Duration::from_secs(1)).unwrap();
         let part = Part {
             place: 0,
             document: json!({ "content": { "label": { "text": "late" } } }),
             member: "content",
             within: None,
         };
-        let mut resolver = resolver();
         let views = drawing
             .resolve(&mut resolver, vec![part], vec![context! {}], by)
             .await
             .unwrap();
-        assert_eq!(views[0].1["content"], empty());
-        let problems = resolver.finish();
+        (views[0].1["content"].clone(), resolver.finish())
+    }
+
+    #[tokio::test]
+    async fn resolving_hands_the_drawing_deadline_to_the_templates() {
+        // A drawing past its deadline still gets a free place, and its templates
+        // then stop at once.
+        let by = Instant::now().checked_sub(Duration::from_secs(1)).unwrap();
+        let (content, problems) = resolve_by(resolver(), by).await;
+        assert_eq!(content, empty());
         assert!(
             problems
                 .iter()
                 .any(|problem| problem.message.contains("ran out of time")),
             "{problems:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn templates_get_their_own_time_after_slow_sources() {
+        // The drawing began three seconds ago, and its sources took them all.
+        let mut resolver = resolver();
+        resolver.begin(
+            std::time::Instant::now()
+                .checked_sub(Duration::from_secs(3))
+                .unwrap(),
+        );
+        let by = Instant::now() + Duration::from_secs(10);
+        let (content, problems) = resolve_by(resolver, by).await;
+        assert_eq!(problems, []);
+        assert_eq!(content["label"]["text"], "late");
     }
 
     #[test]

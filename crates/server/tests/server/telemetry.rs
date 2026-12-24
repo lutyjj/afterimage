@@ -32,6 +32,14 @@ async fn start(broker: &Broker) -> Server {
     .await
 }
 
+/// Skips the five seconds the server waits before it connects to a lost broker
+/// again.
+async fn skip_the_reconnect_wait() {
+    tokio::time::pause();
+    tokio::time::advance(std::time::Duration::from_secs(5)).await;
+    tokio::time::resume();
+}
+
 #[tokio::test]
 async fn a_claimed_device_is_a_home_assistant_device() {
     let broker = Broker::start().await;
@@ -305,6 +313,7 @@ async fn a_retained_install_command_is_ignored() {
     drop(broker);
     let _restarted = Broker::start_on(port).await;
     observer.connected(2).await;
+    skip_the_reconnect_wait().await;
     observer
         .publish("afterimage/41b41039a101/firmware/install", "install", true)
         .await;
@@ -348,6 +357,7 @@ async fn a_restarted_broker_gets_every_device_again() {
     // The new broker keeps nothing, so a discovery payload the observer reads
     // after it reconnected is one the server published again.
     observer.connected(2).await;
+    skip_the_reconnect_wait().await;
     observer.wait(CONFIG, |_| true).await;
     assert_eq!(observer.wait("afterimage/status", |_| true).await, "online");
 }

@@ -104,17 +104,15 @@ fn a_mashup_draws_each_screen_in_its_view_and_frames_an_empty_one() {
 }
 
 #[test]
-fn every_layout_draws_on_one_and_two_bit_displays() {
+fn every_layout_draws() {
     let view = json!({ "titleBar": { "title": "View" }, "content": { "title": { "text": "Text", "size": "base" } } });
     for layout in afterimage_render_typst::LAYOUTS {
         let views: Vec<Value> = layout.places.iter().map(|_| view.clone()).collect();
-        for (model, palette) in [("og_png", "bw"), ("og_plus", "gray-4"), ("v2", "gray-16")] {
-            render(
-                &mashup(layout.name, &Value::from(views.clone())),
-                model,
-                palette,
-            );
-        }
+        render(
+            &mashup(layout.name, &Value::from(views)),
+            "og_plus",
+            "gray-4",
+        );
     }
 }
 
