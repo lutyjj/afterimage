@@ -4,7 +4,7 @@
 //! and indexed PNGs, `png_draw` in `display.cpp`).
 
 use png::{BitDepth, ColorType, Encoder};
-use tiny_skia::Pixmap;
+use tiny_skia::{Pixmap, PremultipliedColorU8};
 
 #[derive(Debug, thiserror::Error)]
 #[error("PNG encoding: {0}")]
@@ -35,27 +35,6 @@ fn rotate(pixels: &[[u8; 3]], width: u32, height: u32, degrees: u32) -> (Vec<[u8
         }
         _ => (pixels.to_vec(), width, height),
     }
-}
-
-/// The pixmap's colors over white, as RGB.
-fn opaque(pixmap: &Pixmap) -> Vec<[u8; 3]> {
-    pixmap
-        .pixels()
-        .iter()
-        .map(|pixel| {
-            let color = pixel.demultiply();
-            let alpha = u16::from(color.alpha());
-            let over_white = |channel: u8| {
-                u8::try_from((u16::from(channel) * alpha + 255 * (255 - alpha)) / 255)
-                    .unwrap_or(255)
-            };
-            [
-                over_white(color.red()),
-                over_white(color.green()),
-                over_white(color.blue()),
-            ]
-        })
-        .collect()
 }
 
 /// Luminance below which a pixel is ink on a two-color palette. Thin strokes of
@@ -137,13 +116,18 @@ fn nearest(palette: &[[u8; 3]], pixel: [u8; 3]) -> u8 {
 }
 
 /// Encodes the pixmap for a palette of fixed colors, or as full color when the
-/// palette is `None`.
+/// palette is `None`. Every pixel is opaque, since the page is filled with white.
 pub fn encode(
     pixmap: &Pixmap,
     rotation: u32,
     palette: Option<&[[u8; 3]]>,
 ) -> Result<Vec<u8>, EncodeError> {
-    let pixels = opaque(pixmap);
+    debug_assert!(pixmap.pixels().iter().all(PremultipliedColorU8::is_opaque));
+    let pixels: Vec<[u8; 3]> = pixmap
+        .pixels()
+        .iter()
+        .map(|pixel| [pixel.red(), pixel.green(), pixel.blue()])
+        .collect();
     let (pixels, width, height) = rotate(&pixels, pixmap.width(), pixmap.height(), rotation);
     let mut out = Vec::new();
     let mut encoder = Encoder::new(&mut out, width, height);
