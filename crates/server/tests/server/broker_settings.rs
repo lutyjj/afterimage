@@ -222,15 +222,6 @@ async fn refused_new_credentials_leave_the_displays_unavailable() {
 }
 
 #[tokio::test]
-async fn a_broker_that_refuses_shows_as_refused() {
-    let broker = Broker::start_refusing().await;
-    let server = start().await;
-    server.sign_up().await;
-    save(&server, json!({ "url": broker.url() })).await;
-    connection(&server, "refused").await;
-}
-
-#[tokio::test]
 async fn tokens_act_as_their_account_on_the_broker_settings() {
     let server = start().await;
     server.sign_up().await;

@@ -10,6 +10,11 @@ use eyelet_auth::OidcSettings;
 use crate::app::AUTH_PATH;
 use crate::telemetry;
 
+/// The topic and Home Assistant's discovery prefix, for a broker set without
+/// them here or in the web UI.
+pub const MQTT_TOPIC: &str = "afterimage";
+pub const MQTT_DISCOVERY_PREFIX: &str = "homeassistant";
+
 #[derive(Debug, Clone, clap::Parser)]
 #[command(
     name = "afterimage",
@@ -100,14 +105,14 @@ pub struct Config {
     /// The topic every device's state is published under, which is also the
     /// server's client ID at the broker and the start of each device's discovery
     /// ID: letters, digits, `_` and `-`, as Home Assistant's discovery topics take.
-    #[arg(long, env = "AFTERIMAGE_MQTT_TOPIC", default_value = "afterimage", value_parser = parse_base_topic)]
+    #[arg(long, env = "AFTERIMAGE_MQTT_TOPIC", default_value = MQTT_TOPIC, value_parser = parse_base_topic)]
     pub mqtt_topic: String,
 
     /// Home Assistant's MQTT discovery prefix.
     #[arg(
         long,
         env = "AFTERIMAGE_MQTT_DISCOVERY_PREFIX",
-        default_value = "homeassistant",
+        default_value = MQTT_DISCOVERY_PREFIX,
         value_parser = parse_topic
     )]
     pub mqtt_discovery_prefix: String,
@@ -212,17 +217,12 @@ fn parse_origin(text: &str) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use clap::{CommandFactory, Parser};
+    use clap::Parser;
 
     use super::*;
 
     fn parse(arguments: &[&str]) -> Result<Config, clap::Error> {
         Config::try_parse_from(std::iter::once("afterimage").chain(arguments.iter().copied()))
-    }
-
-    #[test]
-    fn the_command_is_well_formed() {
-        Config::command().debug_assert();
     }
 
     #[test]

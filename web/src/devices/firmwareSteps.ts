@@ -12,12 +12,6 @@ export interface Step {
   note?: string | undefined;
 }
 
-/** When the device checks in next: when the server asked it to wake, which
- * counts its schedule and its sleep. */
-export function nextCheckIn(device: Device): Date | undefined {
-  return device.wakesAt;
-}
-
 /** The three steps an install request goes through: the request, the check-in
  * whose answer carries it, and the check-in after it, which tells whether the
  * device installed the release. */
@@ -29,7 +23,7 @@ export function updateSteps(update: FirmwareUpdate, device: Device): Step[] {
         requested,
         // A non-breaking hyphen: a third of a phone's width breaks "check-in"
         // at its hyphen otherwise.
-        { label: "Sent", state: "current", at: nextCheckIn(device), note: "At its next check\u2011in" },
+        { label: "Sent", state: "current", at: device.wakesAt, note: "At its next check\u2011in" },
         { label: "Installed", state: "waiting", note: "When it checks in again" },
       ];
     case "sent":

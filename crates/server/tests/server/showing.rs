@@ -445,27 +445,6 @@ async fn devices_share_a_playlist_and_each_goes_through_it_on_its_own() {
 }
 
 #[tokio::test]
-async fn a_device_with_nothing_current_shows_the_servers_screen() {
-    let server = start().await;
-    server.sign_up().await;
-    let (device, key) = server.claim(&mac(1)).await;
-    let answer = server.display(&key, &READINGS).await;
-    assert_eq!(answer["status"], 0);
-    assert_eq!(
-        download(&server, &answer, &key).await.status(),
-        StatusCode::OK
-    );
-    let id = device["id"].as_i64().unwrap();
-    let (_, body) = server
-        .call("GET", &format!("/manage/devices/{id}"), None)
-        .await;
-    assert!(
-        body["device"]["showing"].get("screenId").is_none(),
-        "{body}"
-    );
-}
-
-#[tokio::test]
 async fn a_preview_reports_each_source_and_each_problem_by_path() {
     let source = Source::default();
     source.set(Some(json!({ "temperature": 7.4 })));

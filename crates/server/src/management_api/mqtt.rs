@@ -7,12 +7,8 @@ use afterimage_management_api::{error, input, model, output};
 
 use super::wire::fit;
 use super::{Caller, Shared, State, internal, invalid};
+use crate::config::{MQTT_DISCOVERY_PREFIX, MQTT_TOPIC};
 use crate::telemetry::{self, Connection, SavedBroker};
-
-/// The topic and discovery prefix a broker saved without them takes, as the
-/// deployment's settings default to.
-const TOPIC: &str = "afterimage";
-const DISCOVERY_PREFIX: &str = "homeassistant";
 
 fn administrator(caller: &Caller) -> Result<(), error::Forbidden> {
     if caller.account.administrator {
@@ -71,8 +67,8 @@ async fn current(state: &State) -> Result<model::MqttSettings, error::InternalFa
             url: None,
             username: None,
             password_set: false,
-            topic: fit(TOPIC.to_owned())?,
-            discovery_prefix: fit(DISCOVERY_PREFIX.to_owned())?,
+            topic: fit(MQTT_TOPIC.to_owned())?,
+            discovery_prefix: fit(MQTT_DISCOVERY_PREFIX.to_owned())?,
             connection,
         },
     })
@@ -176,29 +172,4 @@ pub async fn update_mqtt_settings(
     Ok(output::UpdateMqttSettingsOutput {
         settings: current(&state).await?,
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_defaults_are_the_deployments() {
-        // The deployment's settings default to the same topic and prefix, so a
-        // broker moved from the environment to the web UI keeps its topics.
-        let config = <crate::config::Config as clap::Parser>::try_parse_from([
-            "afterimage",
-            "--mqtt-url",
-            "mqtt://broker.example.test:1883",
-        ])
-        .unwrap();
-        let deployment = config.mqtt().unwrap();
-        assert_eq!(
-            (
-                deployment.topic.as_str(),
-                deployment.discovery_prefix.as_str()
-            ),
-            (TOPIC, DISCOVERY_PREFIX)
-        );
-    }
 }

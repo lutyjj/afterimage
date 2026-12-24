@@ -296,30 +296,32 @@ fn publish_og(server: &Server) {
 }
 
 /// A retained install would replay at every connection, so it is ignored. It
-/// reaches the server from the broker's store when the server subscribes again,
-/// here after a broker restart.
+/// reaches the server from the broker's store when the server subscribes, here to
+/// a broker set once the devices are claimed.
 #[tokio::test]
 async fn a_retained_install_command_is_ignored() {
     let broker = Broker::start().await;
-    let port = broker.port;
     let observer = Observer::start(&broker);
-    let server = start(&broker).await;
+    let server = start_with(Arc::new(OsEntropy), &[]).await;
     publish_og(&server);
     server.sign_up().await;
     let (device, _) = server.claim(&mac(1)).await;
     let (other, _) = server.claim(&mac(2)).await;
-    observer.wait(CONFIG, |_| true).await;
 
-    drop(broker);
-    let _restarted = Broker::start_on(port).await;
-    observer.connected(2).await;
-    skip_the_reconnect_wait().await;
-    observer
-        .publish("afterimage/41b41039a101/firmware/install", "install", true)
+    let retained = "afterimage/41b41039a101/firmware/install";
+    observer.publish(retained, "install", true).await;
+    observer.wait(retained, |_| true).await;
+    let (status, _) = server
+        .call(
+            "PUT",
+            "/manage/server/mqtt",
+            Some(json!({ "url": broker.url() })),
+        )
         .await;
-    // The server's republish shows it subscribed again, so the retained command
-    // has reached it. A live command for the other device follows it through
-    // the same subscription: once that one is handled, so is the retained one.
+    assert_eq!(status, StatusCode::OK);
+    // What the server publishes shows it subscribed, so the retained command has
+    // reached it. A live command for the other device follows it through the
+    // same subscription: once that one is handled, so is the retained one.
     observer.wait(CONFIG, |_| true).await;
     observer
         .publish("afterimage/41b41039a102/firmware/install", "install", false)

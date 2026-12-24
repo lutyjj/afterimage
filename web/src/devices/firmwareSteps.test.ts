@@ -1,7 +1,7 @@
 import type { Device, FirmwareUpdate } from "@afterimage/management-client";
 import { describe, expect, it } from "vitest";
 
-import { nextCheckIn, updateSteps } from "./firmwareSteps";
+import { updateSteps } from "./firmwareSteps";
 
 const SEEN = new Date("2026-11-06T10:00:00Z");
 
@@ -58,12 +58,5 @@ describe("updateSteps", () => {
     const failed = updateSteps(update({ state: "not_installed", sentAt, finishedAt }), device);
     expect(states(failed)).toEqual(["Requested:done", "Sent:done", "Not installed:failed"]);
     expect(failed[2]?.at).toEqual(finishedAt);
-  });
-});
-
-describe("nextCheckIn", () => {
-  it("is when the server asked the device to wake, unknown before its first check-in", () => {
-    expect(nextCheckIn(device)).toEqual(new Date("2026-11-06T10:15:00Z"));
-    expect(nextCheckIn({ ...device, seenAt: undefined, wakesAt: undefined })).toBeUndefined();
   });
 });

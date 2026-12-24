@@ -620,8 +620,6 @@ pub struct Broker {
 /// Who a broker lets in.
 enum Access<'a> {
     Anonymous,
-    /// Nobody: no anonymous client and no user.
-    Nobody,
     /// These users, by name and password, and nobody else.
     Users(&'a [(&'a str, &'a str)]),
 }
@@ -636,11 +634,6 @@ impl Broker {
         Self::try_start(port, &Access::Anonymous)
             .await
             .unwrap_or_else(|| panic!("mosquitto could not listen on {port}"))
-    }
-
-    /// A broker that refuses every client.
-    pub async fn start_refusing() -> Self {
-        Self::start_free(&Access::Nobody).await
     }
 
     /// A broker that lets in only these users.
@@ -671,7 +664,6 @@ impl Broker {
         let mut text = format!("listener {port} 127.0.0.1\npersistence false\n");
         match access {
             Access::Anonymous => text.push_str("allow_anonymous true\n"),
-            Access::Nobody => text.push_str("allow_anonymous false\n"),
             Access::Users(users) => {
                 let passwords = directory.path().join("passwords");
                 for (at, (user, password)) in users.iter().enumerate() {

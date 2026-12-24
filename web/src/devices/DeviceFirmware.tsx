@@ -20,7 +20,7 @@ import { FIELD_WIDTH } from "../app/fieldWidth";
 import { client, messageOf, queryClient } from "../app/client";
 import { within } from "../app/deadline";
 import { moment } from "../app/format";
-import { nextCheckIn, updateSteps, type Step } from "./firmwareSteps";
+import { updateSteps, type Step } from "./firmwareSteps";
 import { deviceQuery, devicesQuery, firmwareBoardsQuery } from "./queries";
 
 /** How long an install gives the server, which first fetches TRMNL's list of
@@ -65,7 +65,7 @@ export function DeviceFirmware({ device, timeZone }: { device: Device; timeZone:
   const offered =
     firmware.updateAvailable && latest !== undefined && !pending && update?.state !== "not_installed" && !choosing;
 
-  const due = timeZone && nextCheckIn(device) ? moment(nextCheckIn(device)!, timeZone) : undefined;
+  const due = timeZone && device.wakesAt ? moment(device.wakesAt, timeZone) : undefined;
 
   return (
     <Card>

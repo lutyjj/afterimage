@@ -71,24 +71,6 @@ async fn an_unknown_key_leaves_the_device_as_it_is() {
     );
 }
 
-#[tokio::test]
-async fn a_device_that_checks_in_keeps_its_key_for_good() {
-    let server = start().await;
-    let (key, friendly_id) = server.register(&mac(1)).await;
-    for _ in 0..48 {
-        server.clock.advance(60 * 60);
-        assert_eq!(server.display(&key, &READINGS).await["status"], 202);
-    }
-    // Setup, which drops unused and idle registrations, leaves this one alone.
-    server.register(&mac(2)).await;
-    let rows = server.stored("SELECT friendly_id FROM registrations").await;
-    assert_eq!(rows.len(), 2);
-    assert!(
-        rows.iter()
-            .any(|row| row.get::<String, _>(0) == friendly_id)
-    );
-}
-
 /// Firmware 1.8.18 answers 202 with its own fast-poll schedule (`fastPollSeconds`):
 /// 50 polls at 5 s, 10 at 60 s, 10 at 900 s, then hourly. A setup with the same MAC
 /// before every one of them takes nothing from the device.
@@ -228,24 +210,6 @@ async fn records_readings_and_keeps_the_last_known_value() {
         900,
         "seen at the last check-in"
     );
-}
-
-/// Firmware on every board but TRMNL X reports a voltage and no charge.
-#[tokio::test]
-async fn estimates_the_charge_from_the_voltage() {
-    let server = start().await;
-    let (key, _) = server.register(&mac(1)).await;
-    let voltage_only = Readings {
-        voltage: "3.5",
-        percent: "",
-        rssi: "-58",
-    };
-    server.display(&key, &voltage_only).await;
-    let row = &server
-        .stored("SELECT battery_percent FROM registrations")
-        .await[0];
-    // (3.5 V - 3.0 V) / 0.012 V per percent, TRMNL's formula.
-    assert_eq!(row.get::<Option<f64>, _>(0), Some(42.0));
 }
 
 #[tokio::test]

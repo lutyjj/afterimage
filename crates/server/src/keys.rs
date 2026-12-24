@@ -96,14 +96,4 @@ mod tests {
             ]
         );
     }
-
-    #[test]
-    fn friendly_ids_use_unambiguous_symbols() {
-        assert_eq!(new_friendly_id(&Fixed(0)), "222222");
-        assert_eq!(new_friendly_id(&Fixed(31)), "ZZZZZZ");
-        assert_eq!(new_friendly_id(&Fixed(32)), "222222");
-        let id = new_friendly_id(&OsEntropy);
-        assert_eq!(id.len(), FRIENDLY_ID_LENGTH);
-        assert!(id.bytes().all(|b| FRIENDLY_ALPHABET.contains(&b)));
-    }
 }

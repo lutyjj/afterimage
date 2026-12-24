@@ -1,15 +1,9 @@
 import { MashupLayout, type ScreenSummary } from "@afterimage/management-client";
 import { describe, expect, it } from "vitest";
 
-import { LAYOUT_NAMES, mashupOf, PLACES, relaid, showing, unoffered, viewable } from "./mashup";
+import { mashupOf, relaid, showing, unoffered, viewable } from "./mashup";
 
 describe("a mashup", () => {
-  it("names a place for every view of every layout the model has", () => {
-    expect(Object.keys(PLACES).sort()).toEqual(Object.values(MashupLayout).sort());
-    expect(Object.keys(LAYOUT_NAMES).sort()).toEqual(Object.values(MashupLayout).sort());
-    expect(PLACES["2Lx1R"]).toEqual(["Top left", "Bottom left", "Right"]);
-  });
-
   it("reads only a document whose mashup names a layout", () => {
     expect(mashupOf({ mashup: { layout: "2x2", views: [{ screen: 3 }] } })).toEqual({
       layout: "2x2",

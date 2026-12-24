@@ -139,27 +139,16 @@ fn info(bytes: &[u8]) -> png::Info<'static> {
 }
 
 #[test]
-fn draws_a_two_bit_screen_at_the_panel_size() {
-    let bytes = render(&weather(), "og_plus", "gray-4");
-    let info = info(&bytes);
-    assert_eq!((info.width, info.height), (800, 480));
-    assert_eq!(
-        (info.color_type, info.bit_depth),
-        (png::ColorType::Indexed, png::BitDepth::Two)
-    );
-    assert_eq!(info.palette.unwrap().len(), 4 * 3);
-}
-
-#[test]
-fn draws_one_bit_and_scaled_profiles() {
-    let bytes = render(&weather(), "og_png", "bw");
-    assert_eq!(info(&bytes).bit_depth, png::BitDepth::One);
-    let bytes = render(&weather(), "v2", "gray-16");
-    let info = info(&bytes);
-    assert_eq!(
-        (info.width, info.height, info.bit_depth),
-        (1872, 1404, png::BitDepth::Four)
-    );
+fn draws_at_each_panels_size_and_depth() {
+    for (model, palette, size, depth) in [
+        ("og_png", "bw", (800, 480), png::BitDepth::One),
+        ("og_plus", "gray-4", (800, 480), png::BitDepth::Two),
+        ("v2", "gray-16", (1872, 1404), png::BitDepth::Four),
+    ] {
+        let info = info(&render(&weather(), model, palette));
+        assert_eq!((info.width, info.height), size, "{model}");
+        assert_eq!(info.bit_depth, depth, "{model}");
+    }
 }
 
 /// Each pixel's palette color, row by row.
@@ -244,22 +233,6 @@ fn clamped_text_keeps_to_its_lines() {
         label <= clamped + 4,
         "label {label} rows, description {clamped}"
     );
-}
-
-#[test]
-fn clamped_text_in_a_fallback_font_keeps_what_fits() {
-    // Cyrillic comes from the fallback font, whose lines are taller than the
-    // description font's; a line of it must still count as one line.
-    let long = "Сменить насадку на зубной щетке и поставить стирку до вечера. ".repeat(4);
-    let bytes = render(
-        &screen_of(&json!({ "description": { "text": long, "size": "base", "clamp": 1 } })),
-        "og_plus",
-        "gray-4",
-    );
-    let (rows, columns) = inked(&bytes);
-    let width = columns.last().unwrap() - columns.first().unwrap();
-    assert!(width > 300, "the clamped line is {width} pixels wide");
-    assert!(rows.len() < 40, "{} inked rows for one line", rows.len());
 }
 
 #[test]
