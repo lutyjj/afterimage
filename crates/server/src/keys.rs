@@ -1,5 +1,5 @@
-//! Random tokens (device access keys, session and sign-in cookies), the hash the
-//! database holds in their place, and friendly IDs.
+//! Devices' access keys, the hash the database holds in their place, and
+//! friendly IDs.
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -19,17 +19,17 @@ impl Entropy for OsEntropy {
     }
 }
 
-/// A new token: 256 random bits as unpadded base64url.
-pub fn new_token(entropy: &dyn Entropy) -> String {
+/// A new access key: 256 random bits as unpadded base64url.
+pub fn new_access_key(entropy: &dyn Entropy) -> String {
     let mut bytes = [0; 32];
     entropy.fill(&mut bytes);
     URL_SAFE_NO_PAD.encode(bytes)
 }
 
-/// What the server stores in place of a token.
+/// What the server stores in place of an access key.
 #[must_use]
-pub fn token_hash(token: &str) -> Vec<u8> {
-    Sha256::digest(token.as_bytes()).to_vec()
+pub fn key_hash(key: &str) -> Vec<u8> {
+    Sha256::digest(key.as_bytes()).to_vec()
 }
 
 /// Symbols for friendly IDs: digits and uppercase letters without 0, 1, I and O,
@@ -74,21 +74,21 @@ mod tests {
     }
 
     #[test]
-    fn tokens_carry_256_bits_in_url_safe_text() {
-        let key = new_token(&OsEntropy);
+    fn access_keys_carry_256_bits_in_url_safe_text() {
+        let key = new_access_key(&OsEntropy);
         assert_eq!(key.len(), 43);
         assert!(
             key.bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
         );
-        assert_ne!(key, new_token(&OsEntropy));
+        assert_ne!(key, new_access_key(&OsEntropy));
     }
 
     #[test]
-    fn hashes_tokens_with_sha256() {
+    fn hashes_access_keys_with_sha256() {
         // SHA-256 of "abc", from FIPS 180-2 appendix B.1.
         assert_eq!(
-            token_hash("abc"),
+            key_hash("abc"),
             [
                 0xba, 0x78, 0x16, 0xbf, 0x8f, 0x01, 0xcf, 0xea, 0x41, 0x41, 0x40, 0xde, 0x5d, 0xae,
                 0x22, 0x23, 0xb0, 0x03, 0x61, 0xa3, 0x96, 0x17, 0x7a, 0x9c, 0xb4, 0x10, 0xff, 0x61,

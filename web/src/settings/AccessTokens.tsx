@@ -1,19 +1,21 @@
-import type { AccessToken as Token } from "@afterimage/management-client";
 import { useQuery } from "@tanstack/react-query";
 import { type AccessToken, AccessTokens as TokensCard, Card, CardBody, CardHead, CopyValue, Field } from "linen";
 
-import { client, messageOf, queryClient } from "../app/client";
+import { auth, type AccessToken as Token } from "../app/auth";
+import { messageOf, queryClient } from "../app/client";
 import { ACT_SECONDS, within } from "../app/deadline";
 import { tokensQuery } from "./queries";
 
-/** A token as linen draws it: a token with a scope reads only. */
+const time = (seconds: number) => new Date(seconds * 1000);
+
+/** A token as linen draws it. */
 function drawn(token: Token): AccessToken {
   return {
     id: token.id,
     name: token.name,
-    readOnly: token.scope === "read_only",
-    createdAt: token.createdAt,
-    lastUsedAt: token.lastUsedAt,
+    readOnly: token.readOnly,
+    createdAt: time(token.createdAt),
+    lastUsedAt: token.lastUsedAt === null ? null : time(token.lastUsedAt),
   };
 }
 
@@ -30,16 +32,12 @@ export function AccessTokens() {
         notice={tokens.isError && messageOf(tokens.error)}
         failureOf={messageOf}
         onCreate={async ({ name, readOnly }) => {
-          const created = await within(ACT_SECONDS, (options) =>
-            client.createAccessToken({ name, scope: readOnly ? "read_only" : undefined }, options),
-          );
+          const created = await within(ACT_SECONDS, (options) => auth.createToken({ name, readOnly }, options));
           void refresh();
           return { token: drawn(created.token), secret: created.secret };
         }}
         onRevoke={(token) =>
-          within(ACT_SECONDS, (options) => client.revokeAccessToken({ tokenId: Number(token.id) }, options)).then(
-            refresh,
-          )
+          within(ACT_SECONDS, (options) => auth.revokeToken(Number(token.id), options)).then(refresh)
         }
       />
       <Agents />

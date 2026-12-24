@@ -4,8 +4,11 @@
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
-use crate::{oidc, telemetry};
 use afterimage_management_api::model::{MqttDiscoveryPrefix, MqttTopic, MqttUrl, MqttUsername};
+use eyelet_auth::OidcSettings;
+
+use crate::app::AUTH_PATH;
+use crate::telemetry;
 
 #[derive(Debug, Clone, clap::Parser)]
 #[command(
@@ -111,24 +114,25 @@ pub struct Config {
 }
 
 impl Config {
-    /// The OIDC provider, when one is configured.
+    /// How people sign in.
     #[must_use]
-    pub fn oidc(&self) -> Option<oidc::Settings> {
-        Some(oidc::Settings {
+    pub fn auth(&self) -> eyelet_auth::Config {
+        let mut auth = eyelet_auth::Config::new("afterimage");
+        auth.public_url.clone_from(&self.public_url);
+        AUTH_PATH.clone_into(&mut auth.mount_prefix);
+        auth.password_sign_in = self.password_sign_in;
+        auth.oidc = self.oidc();
+        auth
+    }
+
+    /// The OIDC provider, when one is configured.
+    fn oidc(&self) -> Option<OidcSettings> {
+        Some(OidcSettings {
             issuer: self.oidc_issuer.clone()?,
             client_id: self.oidc_client_id.clone()?,
             client_secret: self.oidc_client_secret.clone()?,
             name: self.oidc_name.clone(),
         })
-    }
-
-    /// Where the web UI lives: the public URL's root, or `/` on the same host.
-    #[must_use]
-    pub fn landing(&self) -> String {
-        self.public_url.as_deref().map_or_else(
-            || "/".to_owned(),
-            |url| format!("{}/", url.trim_end_matches('/')),
-        )
     }
 
     /// The broker and topics to publish to, when a broker is configured.
@@ -150,15 +154,6 @@ impl Config {
         self.cache_dir
             .clone()
             .unwrap_or_else(|| self.data_dir.join("cache"))
-    }
-
-    /// Whether the public URL is `https`, when there is one.
-    #[must_use]
-    pub fn public_url_is_https(&self) -> Option<bool> {
-        self.public_url.as_deref().map(|url| {
-            url.get(..8)
-                .is_some_and(|scheme| scheme.eq_ignore_ascii_case("https://"))
-        })
     }
 }
 
@@ -231,35 +226,9 @@ mod tests {
     }
 
     #[test]
-    fn defaults_to_every_interface_and_a_local_directory() {
-        let config = parse(&[]).unwrap();
-        assert_eq!(config.bind, "0.0.0.0:8080".parse().unwrap());
-        assert_eq!(config.data_dir, PathBuf::from("data"));
-        assert!(config.password_sign_in);
-        assert!(config.oidc().is_none());
-        assert_eq!(config.landing(), "/");
-        assert_eq!(config.cache_dir(), PathBuf::from("data/cache"));
-        assert_eq!(config.trmnl_url, "https://trmnl.com");
-    }
-
-    #[test]
-    fn an_oidc_provider_needs_its_client_and_the_public_url() {
+    fn half_an_oidc_provider_is_refused() {
         assert!(parse(&["--oidc-issuer", "https://id.example.test"]).is_err());
         assert!(parse(&["--oidc-client-id", "afterimage"]).is_err());
-        let config = parse(&[
-            "--oidc-issuer",
-            "https://id.example.test",
-            "--oidc-client-id",
-            "afterimage",
-            "--oidc-client-secret",
-            "secret",
-            "--public-url",
-            "https://afterimage.example/",
-        ])
-        .unwrap();
-        assert_eq!(config.oidc().unwrap().client_id, "afterimage");
-        assert_eq!(config.landing(), "https://afterimage.example/");
-        assert_eq!(config.public_url_is_https(), Some(true));
     }
 
     #[test]

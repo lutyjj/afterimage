@@ -43,7 +43,7 @@ async fn only_the_first_account_administers_the_server() {
     let first = server.sign_up().await;
     assert_eq!(first["administrator"], true);
     assert_eq!(
-        server.call("GET", "/manage/account", None).await.1["account"]["administrator"],
+        server.call("GET", "/manage/auth/account", None).await.1["account"]["administrator"],
         true
     );
     let defaults = settings(&server).await;
@@ -60,7 +60,7 @@ async fn only_the_first_account_administers_the_server() {
 
     let eve = server.second_account().await;
     assert_eq!(
-        eve.call("GET", "/manage/account", None).await.1["account"]["administrator"],
+        eve.call("GET", "/manage/auth/account", None).await.1["account"]["administrator"],
         false
     );
     assert_eq!(
@@ -236,16 +236,11 @@ async fn a_broker_that_refuses_shows_as_refused() {
 async fn tokens_act_as_their_account_on_the_broker_settings() {
     let server = start().await;
     server.sign_up().await;
-    let token = |server: &Server, scope: Value| {
+    let token = |server: &Server, read_only: bool| {
         let server = server.clone_handle();
         async move {
-            let mut body = json!({ "name": "Script" });
-            if !scope.is_null() {
-                body["scope"] = scope;
-            }
-            let (status, created) = server
-                .call("POST", "/manage/account/tokens", Some(body))
-                .await;
+            let body = json!({ "name": "Script", "readOnly": read_only });
+            let (status, created) = server.call("POST", "/manage/auth/tokens", Some(body)).await;
             assert_eq!(status, StatusCode::CREATED, "{created}");
             created["secret"].as_str().unwrap().to_owned()
         }
@@ -267,14 +262,14 @@ async fn tokens_act_as_their_account_on_the_broker_settings() {
             request.send().await.unwrap().status()
         }
     };
-    let read_only = token(&server, json!("read_only")).await;
+    let read_only = token(&server, true).await;
     assert_eq!(with(read_only.clone(), "GET", None).await, StatusCode::OK);
     assert_eq!(
         with(read_only, "PUT", Some(json!({}))).await,
         StatusCode::FORBIDDEN
     );
     let eve = server.second_account().await;
-    let members = token(&eve, Value::Null).await;
+    let members = token(&eve, false).await;
     assert_eq!(with(members, "GET", None).await, StatusCode::FORBIDDEN);
 }
 

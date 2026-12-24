@@ -4,8 +4,6 @@
 
 #![allow(dead_code, unreachable_pub)]
 
-pub mod oidc;
-
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
@@ -189,21 +187,6 @@ pub async fn start_with_secrets(secrets: Secrets) -> Server {
     start_full(Arc::new(OsEntropy), &[], secrets).await
 }
 
-/// The server signing in through a stand-in OIDC provider at the server's time,
-/// with these extra settings.
-pub async fn start_with_provider(settings: &[&str]) -> (Server, oidc::Provider) {
-    let clock = new_clock();
-    let provider = oidc::Provider::start(clock.clone()).await;
-    let provider_settings = provider.settings();
-    let settings: Vec<&str> = provider_settings
-        .iter()
-        .map(String::as_str)
-        .chain(settings.iter().copied())
-        .collect();
-    let server = start_at(clock, Arc::new(OsEntropy), &settings, Secrets::default()).await;
-    (server, provider)
-}
-
 fn new_clock() -> Arc<ManualClock> {
     Arc::new(ManualClock(AtomicI64::new(1_800_000_000)))
 }
@@ -213,7 +196,6 @@ async fn start_full(entropy: Arc<dyn Entropy>, settings: &[&str], secrets: Secre
 }
 
 impl Server {
-    /// Another handle on this server, with this one's cookies.
     /// The server's database, for what a test sets up or checks directly.
     pub async fn database(&self) -> sqlx::SqlitePool {
         let path = self.data.path().join("afterimage.db");
@@ -245,6 +227,7 @@ impl Server {
         eve
     }
 
+    /// Another handle on this server, with this one's cookies.
     pub fn clone_handle(&self) -> Server {
         Server {
             url: self.url.clone(),

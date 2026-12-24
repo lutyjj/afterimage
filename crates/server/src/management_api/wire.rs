@@ -9,7 +9,6 @@ use afterimage_management_api::serde::{SerializationSettings, SerializeConfigure
 use afterimage_trmnl::catalog::Catalog;
 use aws_smithy_types::DateTime;
 
-use crate::accounts::Account;
 use crate::devices::{self, Device, Shows, Sleep};
 use crate::drawing;
 use crate::firmware::{self, Board, Firmware};
@@ -27,15 +26,6 @@ where
         super::internal(&format!(
             "a stored value breaks its model constraint: {violation:?}"
         ))
-    })
-}
-
-pub fn account(account: Account) -> Result<model::Account, InternalFailure> {
-    Ok(model::Account {
-        id: fit(account.id)?,
-        name: fit(account.name)?,
-        username: account.username.map(fit).transpose()?,
-        administrator: account.administrator,
     })
 }
 

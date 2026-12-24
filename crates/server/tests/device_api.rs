@@ -9,7 +9,7 @@ mod common;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
-use afterimage_server::keys::token_hash;
+use afterimage_server::keys::key_hash;
 use afterimage_server::registrations::{IDLE_SECONDS, UNCLAIMED_LIMIT, UNUSED_SECONDS};
 use common::{FIRMWARE, MODEL};
 use common::{
@@ -271,7 +271,7 @@ async fn stores_only_a_hash_of_the_key() {
         );
     }
     let row = &server.stored("SELECT key_hash FROM registrations").await[0];
-    assert_eq!(row.get::<Vec<u8>, _>(0), token_hash(&key));
+    assert_eq!(row.get::<Vec<u8>, _>(0), key_hash(&key));
 }
 
 #[tokio::test]

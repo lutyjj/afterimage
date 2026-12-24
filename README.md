@@ -4,7 +4,7 @@
 
 Lightweight [TRMNL](https://trmnl.com) BYOS server, written in Rust and TypeScript. The goal of the project is to keep it simple, performant, and hella easy to maintain. We don't reinvent the wheel: displays run TRMNL's stock firmware, and screens are built from TRMNL's own components and design system.
 
-- Everything is defined in [Smithy](https://smithy.io). One model generates the server, the web UI's client, the OpenAPI docs and the MCP tools, so they can't drift apart
+- Everything is defined in [Smithy](https://smithy.io). One model generates the server, the web UI's client, the OpenAPI docs and the MCP tools, so they can't drift apart. Sign-in comes from [eyelet](https://github.com/lutyjj/eyelet)
 - Proper MQTT controls for every display, OTA updates included, so Home Assistant automations can put a display to sleep, pin a screen, install firmware or react to its button
 - Screens are small YAML docs rendered natively with [Typst](https://typst.app). No headless browser, ~13 ms a screen
 - OTA firmware for every TRMNL board, served locally

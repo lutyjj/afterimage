@@ -26,6 +26,7 @@ API changes start in `model/smithy/`, then `tools/generate`. `gen/` is generated
 | Change | Then |
 |---|---|
 | Web UI package or [linen](https://github.com/lutyjj/linen/releases) release (`pnpm --filter afterimage-web add <tarball URL>`) | Set `hash = lib.fakeHash;` in `deploy/nix/web.nix`, run `nix build .#web`, paste the reported hash |
+| [eyelet](https://github.com/lutyjj/eyelet/releases) release | Set its tag on both crates in `crates/server/Cargo.toml` and run `cargo update eyelet-auth eyelet-mcp`. A changed `schema.sql` needs a new migration, and a changed route or field a change in `web/src/app/auth.ts` |
 | TRMNL design system release | Edit `tools/tokens/generate.py`, run `nix run .#tokens -- crates/trmnl/catalog build/tokens`, pin each printed SHA-256 in `tools/trmnl-release.json` |
 
 To try an unreleased linen, run `pnpm link <linen checkout>` in `web/`. It touches `pnpm-workspace.yaml` and `pnpm-lock.yaml`, so don't commit those.

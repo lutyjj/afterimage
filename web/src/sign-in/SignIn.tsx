@@ -1,9 +1,9 @@
-import type { Account } from "@afterimage/management-client";
 import { useQuery } from "@tanstack/react-query";
 import { SignIn as SignInCard, Standalone } from "linen";
 import { useNavigate, useSearchParams } from "react-router";
 
-import { accountQuery, client, messageOf, queryClient, signInOptionsQuery } from "../app/client";
+import { type Account, auth, PROVIDER_PATH } from "../app/auth";
+import { accountQuery, messageOf, queryClient, signInOptionsQuery } from "../app/client";
 import { Wordmark } from "../app/Wordmark";
 
 /** What the sign-in provider's failure, which the server names on the way back, means. */
@@ -30,7 +30,7 @@ export function SignIn() {
           options.data && {
             password: options.data.password,
             firstAccount: options.data.firstAccount,
-            provider: options.data.oidc && { name: options.data.oidc.name, href: "/manage/auth/oidc" },
+            provider: options.data.oidc ? { name: options.data.oidc.name, href: PROVIDER_PATH } : undefined,
           }
         }
         notice={
@@ -42,10 +42,10 @@ export function SignIn() {
         failureOf={messageOf}
         // Usernames are lowercase; a phone's keyboard may start one with a capital.
         onSignIn={({ username, password }) =>
-          client.signIn({ username: username.toLowerCase(), password }).then(signedIn)
+          auth.signIn({ username: username.toLowerCase(), password }).then(signedIn)
         }
         onCreateAccount={(account) =>
-          client.createFirstAccount({ ...account, username: account.username.toLowerCase() }).then(signedIn)
+          auth.createFirstAccount({ ...account, username: account.username.toLowerCase() }).then(signedIn)
         }
       />
     </Standalone>

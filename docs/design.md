@@ -12,7 +12,7 @@ Out of scope: TRMNL's community recipes, hosting plugins for others, TRMNL's clo
 
 ## Contract
 
-The Smithy model in `model/smithy/` defines both APIs and generates the Rust server stubs, the TypeScript client and the OpenAPI documents.
+The Smithy model in `model/smithy/` defines both APIs and generates the Rust server stubs, the TypeScript client and the OpenAPI documents. Sign-in and access tokens are the exception: `eyelet-auth` serves them at `/manage/auth/`, [its README](https://github.com/lutyjj/eyelet#sign-in) lists the routes, and `web/src/app/auth.ts` calls them.
 
 | Service | Owner | Callers |
 |---|---|---|
@@ -25,16 +25,15 @@ The Smithy model in `model/smithy/` defines both APIs and generates the Rust ser
 
 ## Components
 
-Components depend on each other only through generated code, except that Rust crates may use `crates/trmnl`, and the server links `crates/render-typst` and `crates/mcp` in-process.
+Components depend on each other only through generated code, except that Rust crates may use `crates/trmnl`, the server links `crates/render-typst` in-process, and the web UI signs in through eyelet's routes.
 
 | Path | Owns |
 |---|---|
 | `model/smithy/` | Contract |
 | `model/conformance/` | Conformance test, `tools/trmnl-excerpt` extractor |
 | `crates/trmnl/` | Firmware protocol, snapshot of TRMNL's models and palettes |
-| `crates/server/` | APIs, accounts, schedules, SQLite, MQTT |
+| `crates/server/` | APIs, schedules, SQLite, MQTT; sign-in and MCP from [eyelet](https://github.com/lutyjj/eyelet) |
 | `crates/render-typst/` | Typst renderer |
-| `crates/mcp/` | MCP endpoint |
 | `tools/tokens/` | Design token generator |
 | `web/` | Web UI on [linen](https://github.com/lutyjj/linen) |
 | `deploy/nix/` | Packages, release image, dev shell, NixOS module |
@@ -117,7 +116,7 @@ With a broker set, each claimed device appears in Home Assistant through MQTT di
 
 ## MCP
 
-`/mcp` exposes the management operations tagged `mcp` as tools, described from the embedded OpenAPI document. Calls run in-process with the caller's bearer token; cookies are ignored. Images in answers reach the agent as images.
+`/mcp`, from `eyelet-mcp`, exposes the management operations tagged `mcp` as tools, described from the embedded OpenAPI document. Calls run in-process with the caller's bearer token; cookies are ignored. Images in answers reach the agent as images.
 
 ## Screens, playlists and schedules
 
@@ -198,6 +197,7 @@ Secret values are replaced by their names in answers and problems.
 SQLite holds records; the data directory holds images, the cache directory firmware.
 
 - Sign-in is a password or OIDC (authorization code with PKCE). The first account administers the server.
+- A username has ten password attempts and gets one back every 30 seconds, so someone who keeps guessing locks its owner out of password sign-in, but not out of OIDC or an open session.
 - Sessions are httpOnly, `SameSite=Lax` cookies. Passwords are argon2id hashes; sessions, tokens and device keys are SHA-256 hashes.
 - Personal access tokens act as their owner, cannot manage tokens, and win over cookies. Read-only tokens may call only `@readonly` operations.
 - Another account's resource answers as missing.

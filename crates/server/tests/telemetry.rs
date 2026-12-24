@@ -443,7 +443,7 @@ async fn a_tls_broker_url_starts_the_server() {
     let server = start_with(Arc::new(OsEntropy), &["--mqtt-url", &url]).await;
     let response = server
         .http
-        .get(format!("{}/manage/auth", server.url))
+        .get(format!("{}/manage/auth/options", server.url))
         .send()
         .await
         .unwrap();

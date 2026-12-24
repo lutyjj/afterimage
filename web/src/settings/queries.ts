@@ -1,11 +1,12 @@
 import { queryOptions } from "@tanstack/react-query";
 
+import { auth } from "../app/auth";
 import { client } from "../app/client";
 
 /** The account's personal access tokens, newest first; never their secrets. */
 export const tokensQuery = queryOptions({
   queryKey: ["account", "tokens"],
-  queryFn: async () => (await client.listAccessTokens({})).tokens,
+  queryFn: async () => (await auth.tokens()).tokens,
 });
 
 /** The MQTT broker's settings, which only the administrator reads; asked again

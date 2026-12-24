@@ -1,35 +1,35 @@
 $version: "2"
 
-// A management operation states how it authenticates, and an operation a token
-// may call reads with GET exactly when it is @readonly: the server lets a
-// read-only token make GET requests only. DANGER fails the build unless an
-// operation suppresses these ids by name, which HttpMethodSemantics does not.
+// A management operation takes a session or a token, and reads with GET exactly
+// when it is @readonly: the server lets a read-only token make GET requests
+// only. DANGER fails the build unless an operation suppresses these ids by name,
+// which HttpMethodSemantics does not.
 metadata validators = [
     {
         name: "EmitEachSelector"
         id: "CredentialDeclared"
-        message: "A management operation needs @auth([]) when it starts a session, or @optionalAuth when it takes a session or a token; the server has no other mode."
+        message: "A management operation needs @optionalAuth: it takes a session or a token, and the server has no other mode."
         severity: "DANGER"
         configuration: {
-            selector: "service [id = afterimage.management#Management] ~> operation :not([trait|optionalAuth]) :not([trait|auth|(length) = 0])"
+            selector: "service [id = afterimage.management#Management] ~> operation :not([trait|optionalAuth])"
         }
     }
     {
         name: "EmitEachSelector"
         id: "ReadOnlyIsGet"
-        message: "An operation a token may call uses GET exactly when it is @readonly, since a read-only token may make GET requests only."
+        message: "An operation uses GET exactly when it is @readonly, since a read-only token may make GET requests only."
         severity: "DANGER"
         configuration: {
-            selector: "service [id = afterimage.management#Management] ~> operation [trait|optionalAuth] :is([trait|http|method = GET] :not([trait|readonly]), [trait|readonly] :not([trait|http|method = GET]))"
+            selector: "service [id = afterimage.management#Management] ~> operation :is([trait|http|method = GET] :not([trait|readonly]), [trait|readonly] :not([trait|http|method = GET]))"
         }
     }
     {
         name: "EmitEachSelector"
         id: "ToolDescribed"
-        message: "An operation tagged `mcp` is a tool of the MCP endpoint, which a client calls with a token and knows by its documentation: it needs both @optionalAuth and a doc comment."
+        message: "An operation tagged `mcp` is a tool of the MCP endpoint, which a client knows by its documentation: it needs a doc comment."
         severity: "DANGER"
         configuration: {
-            selector: "service [id = afterimage.management#Management] ~> operation [trait|tags|(values) = mcp] :is(:not([trait|documentation]), :not([trait|optionalAuth]))"
+            selector: "service [id = afterimage.management#Management] ~> operation [trait|tags|(values) = mcp] :not([trait|documentation])"
         }
     }
 ]
@@ -39,8 +39,8 @@ namespace afterimage.management
 use aws.protocols#restJson1
 use smithy.framework#ValidationException
 
-/// The API the web UI uses: sign-in, devices and their firmware, screens,
-/// playlists, and the personal access tokens scripts and agents use instead.
+/// The API the web UI, scripts and agents use: devices and their firmware,
+/// screens and playlists.
 ///
 /// A screen is a document of components that templates fill from data sources.
 /// `PreviewScreen` draws a document on a display and answers the image, what each
@@ -72,28 +72,20 @@ use smithy.framework#ValidationException
 /// in a calendar. The fonts have no emoji. Preview every draft on each display
 /// that shows it before saving it.
 ///
-/// Every operation needs a credential except those that exist to start a
-/// session (`GetSignInOptions`, `CreateFirstAccount`, `SignIn`,
-/// `StartOidcSignIn`, `CompleteOidcSignIn`): the session cookie a browser holds,
-/// or a personal access token as `Authorization: Bearer <secret>`, which wins when
-/// a request carries both; an `Authorization` of another scheme leaves the
-/// session to decide. Every resource belongs to the signed-in account;
-/// another account's resource answers `NotFound`, as a missing one does. A
-/// read-only token may call only the operations marked `@readonly`, and no token
-/// may create or revoke a token or sign out; each answers `Forbidden`.
+/// Every operation needs a credential: the session cookie a browser holds, or a
+/// personal access token as `Authorization: Bearer <secret>`, which wins when a
+/// request carries both; an `Authorization` of another scheme leaves the session
+/// to decide. The routes under `/manage/auth/`, which eyelet serves outside this
+/// contract, sign people in and keep their tokens. Every resource belongs to the
+/// signed-in account; another account's resource answers `NotFound`, as a missing
+/// one does. A read-only token may call only the operations marked `@readonly`,
+/// and any other answers `Forbidden`.
 @restJson1
 @httpBearerAuth
 @title("Afterimage management API")
 service Management {
     version: "1"
     operations: [
-        GetSignInOptions
-        CreateFirstAccount
-        SignIn
-        StartOidcSignIn
-        CompleteOidcSignIn
-        SignOut
-        GetAccount
         ListDisplayModels
         ListDevices
         ClaimDevice
@@ -120,9 +112,6 @@ service Management {
         GetServer
         GetMqttSettings
         UpdateMqttSettings
-        CreateAccessToken
-        ListAccessTokens
-        RevokeAccessToken
     ]
     errors: [
         ValidationException
@@ -156,9 +145,8 @@ structure Conflict {
     message: String
 }
 
-/// The credential may not do this: a token creating or revoking tokens or
-/// signing out, a read-only token changing anything, or an account that does not
-/// administer the server reading or changing its settings.
+/// The credential may not do this: a read-only token changing anything, or an
+/// account that does not administer the server reading or changing its settings.
 @error("client")
 @httpError(403)
 structure Forbidden {

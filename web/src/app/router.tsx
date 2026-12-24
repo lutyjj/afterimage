@@ -1,4 +1,3 @@
-import { Unauthenticated } from "@afterimage/management-client";
 import { createBrowserRouter, Navigate, redirect } from "react-router";
 
 import { DeviceDetail } from "../devices/DeviceDetail";
@@ -12,7 +11,8 @@ import { Preferences } from "../settings/Preferences";
 import { ServerInfo } from "../settings/ServerInfo";
 import { SettingsPage } from "../settings/SettingsPage";
 import { SignIn } from "../sign-in/SignIn";
-import { accountQuery, client, queryClient, whenSignedOut } from "./client";
+import { auth } from "./auth";
+import { accountQuery, needsSignIn, queryClient, whenSignedOut } from "./client";
 import { NotFoundPage, RouteError } from "./RouteError";
 import { Shell } from "./Shell";
 import { signInPath } from "./signInPath";
@@ -24,11 +24,11 @@ async function account() {
   const cached = queryClient.getQueryData(accountQuery.queryKey);
   if (cached) return cached;
   try {
-    const { account } = await client.getAccount({});
+    const { account } = await auth.account();
     queryClient.setQueryData(accountQuery.queryKey, account);
     return account;
   } catch (error) {
-    if (error instanceof Unauthenticated) return undefined;
+    if (needsSignIn(error)) return undefined;
     throw error;
   }
 }
@@ -60,7 +60,7 @@ const screenEditor = async () => {
 
 export const router = createBrowserRouter([
   { path: "/sign-in", loader: signedOutOnly, Component: SignIn, HydrateFallback: Starting, ErrorBoundary: RouteError },
-  { path: "/sign-out", action: signOutAction(client, queryClient), ErrorBoundary: RouteError },
+  { path: "/sign-out", action: signOutAction(auth, queryClient), ErrorBoundary: RouteError },
   {
     path: "/",
     loader: requireAccount,

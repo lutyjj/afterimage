@@ -310,7 +310,7 @@ impl Devices {
     ///
     /// When storage fails.
     pub async fn with_key(&self, key: &str) -> Result<Option<Device>, Error> {
-        let key_hash = crate::keys::token_hash(key);
+        let key_hash = crate::keys::key_hash(key);
         let Some(registration) = sqlx::query_scalar!(
             "SELECT id FROM registrations WHERE key_hash = ? AND expires_at IS NULL",
             key_hash

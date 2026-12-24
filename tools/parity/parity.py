@@ -148,7 +148,7 @@ class Server:
         deadline = time.monotonic() + 30
         while True:
             try:
-                self.http.open(f"{self.url}/manage/auth", timeout=2)
+                self.http.open(f"{self.url}/manage/auth/options", timeout=2)
                 break
             except OSError:
                 if time.monotonic() > deadline or self.process.poll() is not None:

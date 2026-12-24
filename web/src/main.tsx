@@ -16,7 +16,7 @@ if (!root) {
 }
 
 /** linen's words, saying what the first account and each token's reach mean here.
- * No token may create or revoke a token or sign out, whatever its reach (`service.smithy`). */
+ * No token may manage tokens or sign out, whatever its reach. */
 const WORDS: Words = {
   ...ENGLISH,
   access: {
@@ -24,7 +24,7 @@ const WORDS: Words = {
     firstAccountAbout:
       "This server has no accounts yet. The first one signs in with a password; later ones come from the sign-in provider, when the server has one.",
     readOnlyMeans: "It can read devices, screens and playlists, and change nothing.",
-    fullAccessMeans: "It acts as you, except that no token can create or revoke a token or sign out.",
+    fullAccessMeans: "It acts as you, except that no token can manage tokens or sign out.",
   },
 };
 

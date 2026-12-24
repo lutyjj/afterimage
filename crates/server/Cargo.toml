@@ -14,7 +14,6 @@ path = "src/main.rs"
 [dependencies]
 afterimage-device-api = { path = "../../gen/device-api" }
 afterimage-management-api = { path = "../../gen/management-api", features = ["serde"] }
-afterimage-mcp = { path = "../mcp" }
 afterimage-render-typst = { path = "../render-typst" }
 afterimage-trmnl = { path = "../trmnl" }
 
@@ -23,18 +22,18 @@ afterimage-trmnl = { path = "../trmnl" }
 # the generated crates (`afterimage_device_api::server`), so codegen alone picks its
 # version.
 aws-smithy-types = "1.9.1"
+# The sign-in routes' router and body.
+axum = { version = "0.8.9", default-features = false }
 base64 = "0.23.1"
-bytes = "1.12.1"
-# The server's clock for ID token expiry, in the time type openidconnect takes.
-chrono = { version = "0.4.45", default-features = false }
 clap = { version = "4.6.7", features = ["derive", "env"] }
-# Cookie parsing and Set-Cookie formatting. Nothing is signed: cookies carry opaque
-# random tokens whose hashes the database holds.
-cookie = "0.18.2"
 # data: URLs in image components.
 data-url = "0.3.2"
 # The partition table of TRMNL's flash images, with its MD5 checked.
 esp-idf-part = "0.6.0"
+# Sign-in with a password or OIDC, sessions and personal access tokens.
+eyelet-auth = { git = "https://github.com/lutyjj/eyelet", tag = "v0.4.0" }
+# The MCP endpoint, whose tools come from the management API's OpenAPI document.
+eyelet-mcp = { git = "https://github.com/lutyjj/eyelet", tag = "v0.4.0" }
 getrandom = "0.4.3"
 http = "1.5.0"
 # Local time for schedules; the time zone database is bundled so that a host or
@@ -51,14 +50,8 @@ rumqttc = "0.25.1"
 # The host's CA certificates for an mqtts:// broker, loaded here because
 # rumqttc's own TLS setup expects them to load without errors.
 rustls-native-certs = "0.8.5"
-# RustCrypto's argon2id with its default cost, as PHC strings the accounts table stores.
-password-auth = "2.0.0"
 # Data sources and images.
 reqwest = "0.13.5"
-# Its requests go through the server's reqwest, which trusts the host's
-# certificate store as every other request does; its own `reqwest` feature
-# brings an older reqwest that trusts only webpki's roots.
-openidconnect = { version = "4.1.0", default-features = false }
 # Ordering TRMNL's firmware releases and telling variants (`1.7.8-sensors`) from them.
 semver = "1.0.28"
 serde = { workspace = true }
@@ -81,12 +74,11 @@ tokio = { version = "1.54.1", features = ["rt"] }
 
 [dev-dependencies]
 # Stand-ins for data sources, TRMNL's site and an OIDC provider.
-axum = { version = "0.8.9", default-features = false, features = ["tokio", "http1", "json", "form", "query"] }
+axum = { version = "0.8.9", default-features = false, features = ["tokio", "http1", "json"] }
+# A second account's password, which only the tests write.
+password-auth = "2.0.0"
 png = "0.18.1"
 reqwest = { version = "0.13", default-features = false, features = ["cookies", "json"] }
-# The stand-in OIDC provider's signing keys, made at run time; openidconnect
-# signs with the same release.
-rsa = { version = "0.9.10", features = ["getrandom"] }
 tempfile = "3"
 # A clock tests can pause, so waiting for a drawing's deadline takes no time.
 tokio = { version = "1.54.1", features = ["test-util"] }

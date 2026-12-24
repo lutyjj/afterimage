@@ -7,18 +7,9 @@ use reqwest::StatusCode;
 use serde_json::{Value, json};
 use sqlx::Row;
 
-/// The operations that start a session; every other one needs a session.
-const SIGNED_OUT: [&str; 5] = [
-    "GET /manage/auth",
-    "POST /manage/auth/first-account",
-    "POST /manage/auth/password",
-    "GET /manage/auth/oidc",
-    "GET /manage/auth/oidc/callback",
-];
-
-/// Every operation, from the `OpenAPI` document generated from the model, with
-/// whether the document says it takes no credential (`security: []`).
-fn operations() -> Vec<(String, String, bool)> {
+/// Every operation's method and path, from the `OpenAPI` document generated from
+/// the model.
+fn operations() -> Vec<(String, String)> {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../gen/management-api.openapi.json"
@@ -26,30 +17,24 @@ fn operations() -> Vec<(String, String, bool)> {
     let document: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let mut operations = Vec::new();
     for (path, item) in document["paths"].as_object().unwrap() {
-        for (method, operation) in item.as_object().unwrap() {
-            let open = operation.get("security") == Some(&json!([]));
-            operations.push((method.to_uppercase(), path.clone(), open));
+        for method in item.as_object().unwrap().keys() {
+            operations.push((method.to_uppercase(), path.clone()));
         }
     }
     operations
 }
 
 #[tokio::test]
-async fn every_operation_but_signing_in_needs_a_session() {
+async fn every_operation_needs_a_credential() {
     let server = start().await;
     let operations = operations();
-    assert!(operations.len() > SIGNED_OUT.len());
-    for (method, path, open) in operations {
+    assert!(operations.len() > 1, "the document lists the operations");
+    for (method, path) in operations {
         let key = format!("{method} {path}");
-        // The model's `@auth([])` and the server's `NeedsSession` agree.
-        assert_eq!(open, SIGNED_OUT.contains(&key.as_str()), "{key}");
-        if open {
-            continue;
-        }
         let concrete = path
             .replace("{deviceId}", "1")
             .replace("{screenId}", "1")
-            .replace("{tokenId}", "1");
+            .replace("{playlistId}", "1");
         let response = server
             .http
             .request(
@@ -72,78 +57,6 @@ async fn every_operation_but_signing_in_needs_a_session() {
         assert_eq!(response.headers()["www-authenticate"], "Bearer", "{key}");
         let body: Value = response.json().await.unwrap();
         assert!(body["message"].is_string(), "{key}: {body}");
-    }
-}
-
-#[tokio::test]
-async fn the_first_account_signs_up_once_and_signs_in_with_its_password() {
-    let server = start().await;
-    let (_, options) = server.call("GET", "/manage/auth", None).await;
-    assert_eq!(options, json!({ "firstAccount": true, "password": true }));
-    let account = server.sign_up().await;
-    assert_eq!(account["username"], "ada");
-    let (status, _) = server
-        .call(
-            "POST",
-            "/manage/auth/first-account",
-            Some(json!({ "name": "Eve", "username": "eve", "password": "another password" })),
-        )
-        .await;
-    assert_eq!(status, StatusCode::CONFLICT);
-    assert_eq!(
-        server.call("GET", "/manage/auth", None).await.1["firstAccount"],
-        false
-    );
-
-    let (status, body) = server.call("GET", "/manage/account", None).await;
-    assert_eq!((status, &body["account"]), (StatusCode::OK, &account));
-    assert_eq!(
-        server.call("POST", "/manage/auth/sign-out", None).await.0,
-        StatusCode::NO_CONTENT
-    );
-    assert_eq!(
-        server.call("GET", "/manage/account", None).await.0,
-        StatusCode::UNAUTHORIZED
-    );
-
-    let wrong = json!({ "username": "ada", "password": "correct horse batter" });
-    let (status, _) = server
-        .call("POST", "/manage/auth/password", Some(wrong))
-        .await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
-    let unknown = json!({ "username": "nobody", "password": "correct horse battery" });
-    assert_eq!(
-        server
-            .call("POST", "/manage/auth/password", Some(unknown))
-            .await
-            .0,
-        StatusCode::UNAUTHORIZED
-    );
-    let right = json!({ "username": "ada", "password": "correct horse battery" });
-    let (status, body) = server
-        .call("POST", "/manage/auth/password", Some(right))
-        .await;
-    assert_eq!((status, &body["account"]), (StatusCode::OK, &account));
-    assert_eq!(
-        server.call("GET", "/manage/account", None).await.0,
-        StatusCode::OK
-    );
-}
-
-#[tokio::test]
-async fn stores_only_a_hash_of_the_password_and_the_session() {
-    let server = start().await;
-    server.sign_up().await;
-    let rows = server.stored("SELECT password_hash FROM accounts").await;
-    let hash: String = rows[0].get(0);
-    assert!(hash.starts_with("$argon2id$"), "{hash}");
-    for path in server.database_files() {
-        let bytes = std::fs::read(&path).unwrap();
-        assert!(
-            !bytes.windows(9).any(|window| window == b"correct h"),
-            "{} holds the password",
-            path.display()
-        );
     }
 }
 
@@ -824,24 +737,6 @@ async fn a_data_source_names_each_header_once_whatever_its_case() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
 }
 
-#[tokio::test]
-async fn a_session_ends_after_thirty_days() {
-    let server = start().await;
-    server.sign_up().await;
-    server
-        .clock
-        .advance(afterimage_server::sessions::SESSION_SECONDS - 1);
-    assert_eq!(
-        server.call("GET", "/manage/account", None).await.0,
-        StatusCode::OK
-    );
-    server.clock.advance(1);
-    assert_eq!(
-        server.call("GET", "/manage/account", None).await.0,
-        StatusCode::UNAUTHORIZED
-    );
-}
-
 /// A session that cannot be read is a server failure, in restJson1's error form,
 /// and not a sign-out.
 #[tokio::test]
@@ -851,7 +746,7 @@ async fn a_session_that_cannot_be_read_is_a_server_failure() {
     server.stored("DROP TABLE sessions").await;
     let response = server
         .http
-        .get(format!("{}/manage/account", server.url))
+        .get(format!("{}/manage/devices", server.url))
         .send()
         .await
         .unwrap();

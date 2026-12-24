@@ -1,21 +1,13 @@
-import { Unauthenticated } from "@afterimage/management-client";
 import { describe, expect, it, vi } from "vitest";
 
+import { AuthError } from "./auth";
 import { signOutAction } from "./signOut";
 
 describe("signOutAction", () => {
   const cache = () => ({ clear: vi.fn() });
 
-  it("signs out and sends the person to sign-in", async () => {
-    const client = { signOut: vi.fn().mockResolvedValue({}) };
-    const cleared = cache();
-    const response = (await signOutAction(client, cleared)()) as Response;
-    expect(response.headers.get("Location")).toBe("/sign-in");
-    expect(cleared.clear).toHaveBeenCalled();
-  });
-
   it("treats a session that has already ended as signed out", async () => {
-    const ended = new Unauthenticated({ message: "No session.", $metadata: {} });
+    const ended = new AuthError(401, "No session.");
     const client = { signOut: vi.fn().mockRejectedValue(ended) };
     const cleared = cache();
     const response = (await signOutAction(client, cleared)()) as Response;

@@ -1,6 +1,6 @@
 //! The server assembled from its settings: the stores over one database, the
-//! device API, the management API, its MCP endpoint and the web UI behind one
-//! router.
+//! device API, sign-in, the management API, its MCP endpoint and the web UI behind
+//! one router.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -8,18 +8,17 @@ use std::sync::Arc;
 use std::convert::Infallible;
 
 use afterimage_device_api::server::body::{BoxBody, boxed};
-use afterimage_mcp::{Api, Catalog, Endpoint};
-use bytes::Bytes;
+use eyelet_auth::Auth;
+use eyelet_mcp::{Api, Catalog, Endpoint};
 use http::header::{CACHE_CONTROL, ETAG, IF_MODIFIED_SINCE, IF_NONE_MATCH, LAST_MODIFIED};
 use http::{HeaderValue, Request, Response, StatusCode};
-use http_body_util::{BodyExt, Full};
+use http_body_util::Full;
 use hyper::body::Incoming;
 use tower::steer::Steer;
 use tower::util::BoxCloneService;
 use tower::{Service, ServiceExt, service_fn};
 use tower_http::services::{ServeDir, ServeFile};
 
-use crate::accounts::Accounts;
 use crate::clock::Clock;
 use crate::config::Config;
 use crate::devices::Devices;
@@ -27,15 +26,12 @@ use crate::drawing::Drawing;
 use crate::firmware::Firmware;
 use crate::images::Images;
 use crate::keys::Entropy;
-use crate::oidc::Oidc;
 use crate::playlists::Playlists;
 use crate::registrations::Registrations;
 use crate::screens::Screens;
 use crate::secrets::Secrets;
-use crate::sessions::{CookiePolicy, Sessions};
 use crate::telemetry::{self, Saved, Telemetry};
 use crate::time_zone::TimeZone;
-use crate::tokens::Tokens;
 use crate::{database, device_api, management_api};
 
 #[derive(Debug, thiserror::Error)]
@@ -47,6 +43,11 @@ pub enum Error {
     #[error("{0}")]
     Settings(String),
 }
+
+/// Where the routes that sign people in are, which eyelet serves.
+pub const AUTH_PATH: &str = "/manage/auth";
+/// Answers for exactly the credentials the management API takes.
+const ACCOUNT_PATH: &str = "/manage/auth/account";
 
 /// The management API's contract as this build serves it, from `tools/generate`,
 /// whose operations tagged `mcp` are the MCP endpoint's tools.
@@ -110,28 +111,11 @@ pub async fn build(
     clock: Arc<dyn Clock>,
     entropy: Arc<dyn Entropy>,
 ) -> Result<App, Error> {
-    let oidc_settings = config.oidc();
-    if !config.password_sign_in && oidc_settings.is_none() {
-        return Err(Error::Settings(
-            "turning password sign-in off needs an OIDC provider".to_owned(),
-        ));
-    }
     let time_zone = time_zone(config)?;
     std::fs::create_dir_all(&config.data_dir).map_err(Error::DataDir)?;
     let pool = database::open(&config.data_dir.join("afterimage.db")).await?;
-    let oidc = match (oidc_settings, config.public_url.as_deref()) {
-        (Some(settings), Some(public_url)) => Some(
-            Oidc::new(
-                settings,
-                public_url,
-                pool.clone(),
-                Arc::clone(&clock),
-                Arc::clone(&entropy),
-            )
-            .map_err(Error::Settings)?,
-        ),
-        _ => None,
-    };
+    let auth = Auth::new(pool.clone(), config.auth(), Arc::clone(&clock))
+        .map_err(|error| Error::Settings(error.to_string()))?;
     let secret_names = secrets.names();
     let drawing = Arc::new(Drawing::new(secrets, time_zone.clone()));
     let images = Arc::new(Images::new(config.data_dir.join("images")));
@@ -165,24 +149,9 @@ pub async fn build(
         clock: Arc::clone(&clock),
     });
     let state = Arc::new(management_api::State {
-        accounts: Accounts::new(pool.clone(), Arc::clone(&clock)),
-        sessions: Arc::new(Sessions::new(
-            pool.clone(),
-            Arc::clone(&clock),
-            Arc::clone(&entropy),
-        )),
-        tokens: Arc::new(Tokens::new(
-            pool.clone(),
-            Arc::clone(&clock),
-            Arc::clone(&entropy),
-        )),
         devices: Devices::new(pool.clone(), Arc::clone(&clock)),
         screens: Screens::new(pool.clone(), Arc::clone(&clock)),
         playlists: Playlists::new(pool),
-        oidc,
-        landing: config.landing(),
-        cookies: CookiePolicy::new(config.public_url_is_https()),
-        password_sign_in: config.password_sign_in,
         time_zone: time_zone.name().to_owned(),
         secret_names,
         drawing,
@@ -195,10 +164,24 @@ pub async fn build(
         public_url: config.public_url.clone(),
         clock,
     });
-    let management = management_api::service(state);
-    let catalog = Catalog::from_openapi(CONTRACT, "GetAccount")
+    let management = Steer::new(
+        vec![
+            BoxCloneService::new(sign_in(&auth)),
+            BoxCloneService::new(management_api::service(&auth, state)),
+        ],
+        |request: &Request<BoxBody>, _: &[_]| {
+            let signs_in = request
+                .uri()
+                .path()
+                .strip_prefix(AUTH_PATH)
+                .is_some_and(|rest| rest.starts_with('/'));
+            usize::from(!signs_in)
+        },
+    );
+    let catalog = Catalog::from_openapi_with_check_path(CONTRACT, ACCOUNT_PATH)
         .expect("the contract this build embeds holds the MCP endpoint's tools");
-    let mcp = Endpoint::new(catalog, in_process(management.clone()));
+    let api = Api::new(management.clone(), |body| boxed(Full::new(body)));
+    let mcp = Endpoint::builder(catalog, api, "afterimage", env!("CARGO_PKG_VERSION")).build();
     Ok(router(
         device_api::service(device_state),
         management,
@@ -207,42 +190,29 @@ pub async fn build(
     ))
 }
 
-/// The management API as the MCP endpoint reaches it: whole bodies, no socket.
-fn in_process<M>(management: M) -> Api
-where
-    M: Service<Request<BoxBody>, Response = Response<BoxBody>, Error = Infallible>
-        + Clone
-        + Send
-        + 'static,
-    M::Future: Send + 'static,
-{
-    Api::new(service_fn(move |request: Request<Bytes>| {
-        let management = management.clone();
-        async move {
-            let response = management
-                .oneshot(request.map(|body| boxed(Full::new(body))))
-                .await?;
-            let (parts, body) = response.into_parts();
-            Ok(match body.collect().await {
-                Ok(body) => Response::from_parts(parts, body.to_bytes()),
-                Err(error) => {
-                    tracing::error!(%error, "an MCP call's answer could not be read");
-                    let mut failed =
-                        Response::new(Bytes::from_static(b"the answer could not be read"));
-                    *failed.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
-                    failed
-                }
-            })
-        }
-    }))
+/// The routes that sign people in and keep their tokens.
+fn sign_in(
+    auth: &Auth,
+) -> impl Service<
+    Request<BoxBody>,
+    Response = Response<BoxBody>,
+    Error = Infallible,
+    Future: Send + 'static,
+> + Clone
++ Send
++ 'static {
+    axum::Router::new()
+        .nest(AUTH_PATH, auth.router())
+        .map_request(|request: Request<BoxBody>| request.map(axum::body::Body::new))
+        .map_response(|response: Response<axum::body::Body>| response.map(boxed))
 }
 
 /// The whole server as one service: what `serve` runs and the tests call.
 pub type App = BoxCloneService<Request<Incoming>, Response<BoxBody>, Infallible>;
 
-/// Sends `/api/` to the device API, `/manage/` to the management API, `/mcp` to
-/// its MCP endpoint, `/assets/` to the web UI's built assets, and every other
-/// path to the web UI: a file, or its shell for a client route.
+/// Sends `/api/` to the device API, `/manage/` to sign-in and the management
+/// API, `/mcp` to its MCP endpoint, `/assets/` to the web UI's built assets, and
+/// every other path to the web UI: a file, or its shell for a client route.
 fn router<D, M>(device: D, management: M, mcp: Endpoint, web_dir: Option<&Path>) -> App
 where
     D: Service<Request<BoxBody>, Response = Response<BoxBody>, Error = Infallible>

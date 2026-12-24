@@ -118,7 +118,7 @@ operation ListFirmwareBoards {
 /// device itself. The request replaces any earlier one.
 @http(method: "POST", uri: "/manage/devices/{deviceId}/firmware-update")
 @optionalAuth
-@tags(["mcp"])
+@tags(["mcp", "mcp-destructive"])
 operation InstallFirmware {
     input := {
         @required

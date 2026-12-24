@@ -795,7 +795,7 @@ operation DeleteScreen {
 /// each data source answered.
 @http(method: "POST", uri: "/manage/preview")
 @optionalAuth
-@tags(["mcp"])
+@tags(["mcp", "mcp-open-world"])
 operation PreviewScreen {
     input := {
         @required

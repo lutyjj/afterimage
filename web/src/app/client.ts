@@ -3,12 +3,13 @@ import {
   Management,
   ManagementServiceException,
   NotFound,
-  SignInRefused,
   Unauthenticated,
   UpstreamFailure,
   ValidationException,
 } from "@afterimage/management-client";
 import { QueryCache, MutationCache, QueryClient, queryOptions } from "@tanstack/react-query";
+
+import { auth, AuthError } from "./auth";
 
 /** The management API at this page's origin. The session cookie rides along on
  * every same-origin request; a failed request is never retried behind the
@@ -26,9 +27,14 @@ export function whenSignedOut(callback: () => void) {
   onSignedOut = callback;
 }
 
+/** Whether a request failed because nobody is signed in. */
+export function needsSignIn(error: unknown) {
+  return error instanceof Unauthenticated || (error instanceof AuthError && error.status === 401);
+}
+
 /** A session that ends while the app is open sends the person to sign in. */
 function signedOut(error: unknown) {
-  if (error instanceof Unauthenticated && window.location.pathname !== "/sign-in") {
+  if (needsSignIn(error) && window.location.pathname !== "/sign-in") {
     queryClient.clear();
     onSignedOut();
   }
@@ -55,7 +61,7 @@ export function messageOf(error: unknown): string {
   if (
     error instanceof NotFound ||
     error instanceof Conflict ||
-    error instanceof SignInRefused ||
+    error instanceof AuthError ||
     error instanceof Unauthenticated ||
     error instanceof UpstreamFailure
   ) {
@@ -72,13 +78,13 @@ export function messageOf(error: unknown): string {
 
 export const signInOptionsQuery = queryOptions({
   queryKey: ["sign-in-options"],
-  queryFn: () => client.getSignInOptions({}),
+  queryFn: auth.options,
   staleTime: Infinity,
 });
 
 export const accountQuery = queryOptions({
   queryKey: ["account"],
-  queryFn: async () => (await client.getAccount({})).account,
+  queryFn: async () => (await auth.account()).account,
   staleTime: Infinity,
 });
 

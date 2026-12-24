@@ -48,7 +48,7 @@ testers.runNixOSTest {
     ))
     assert display["status"] == 202, display
 
-    options = json.loads(machine.succeed("curl -sf http://127.0.0.1:8080/manage/auth"))
+    options = json.loads(machine.succeed("curl -sf http://127.0.0.1:8080/manage/auth/options"))
     assert options["firstAccount"] is True, options
 
     machine.succeed("curl -sf http://127.0.0.1:8080/ | grep -q '<div id=\"root\">'")
@@ -89,7 +89,7 @@ testers.runNixOSTest {
     machine.succeed("test -f /var/lib/private/afterimage/afterimage.db")
     machine.systemctl("restart afterimage.service")
     machine.wait_for_open_port(8080)
-    options = json.loads(machine.succeed("curl -sf http://127.0.0.1:8080/manage/auth"))
+    options = json.loads(machine.succeed("curl -sf http://127.0.0.1:8080/manage/auth/options"))
     assert options["firstAccount"] is False, options
   '';
 }

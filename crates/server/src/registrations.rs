@@ -136,8 +136,8 @@ impl Registrations {
         let mac = mac.to_string();
         let now = self.clock.now();
         let expires_at = now + UNUSED_SECONDS;
-        let key = keys::new_token(&*self.entropy);
-        let key_hash = keys::token_hash(&key);
+        let key = keys::new_access_key(&*self.entropy);
+        let key_hash = keys::key_hash(&key);
 
         // IMMEDIATE takes the write lock up front (the leading DELETE would take it
         // too), so the count and the insert below see the same registrations as every
@@ -194,7 +194,7 @@ impl Registrations {
         panel: Option<(u32, u32)>,
         model: Option<&str>,
     ) -> Result<CheckIn, Error> {
-        let key_hash = keys::token_hash(key);
+        let key_hash = keys::key_hash(key);
         let now = self.clock.now();
         let expires_at = now + IDLE_SECONDS;
         let (width, height) = panel.unzip();
@@ -249,7 +249,7 @@ impl Registrations {
     ///
     /// When storage fails.
     pub async fn find(&self, key: &str) -> Result<Option<Registration>, Error> {
-        let key_hash = keys::token_hash(key);
+        let key_hash = keys::key_hash(key);
         let now = self.clock.now();
         let friendly_id = sqlx::query_scalar!(
             "SELECT friendly_id FROM registrations

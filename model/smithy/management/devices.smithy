@@ -309,7 +309,7 @@ operation ListDevices {
 /// settings and schedule; its old registration ends.
 @http(method: "POST", uri: "/manage/devices", code: 201)
 @optionalAuth
-@tags(["mcp"])
+@tags(["mcp", "mcp-destructive"])
 operation ClaimDevice {
     input := {
         @required
