@@ -13,7 +13,8 @@
 
 use std::cmp::Ordering;
 
-use jiff::civil::Weekday;
+use jiff::civil::{Time, Weekday};
+use jiff::fmt::strtime::BrokenDownTime;
 use jiff::{ToSpan, Zoned};
 
 const DAY_MINUTES: u16 = 24 * 60;
@@ -85,24 +86,15 @@ pub struct Overlap {
 
 impl std::fmt::Display for Overlap {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        const NAMES: [&str; 7] = [
-            "Monday",
-            "Tuesday",
-            "Wednesday",
-            "Thursday",
-            "Friday",
-            "Saturday",
-            "Sunday",
-        ];
         let (first, second) = self.slots;
-        let day = NAMES[usize::from(self.weekday.to_monday_zero_offset().unsigned_abs())];
+        let mut at = BrokenDownTime::from(Time::midnight() + i64::from(self.minute).minutes());
+        at.set_weekday(Some(self.weekday));
         write!(
             formatter,
-            "Slots {} and {} are both current on {day} at {:02}:{:02}; a display shows one playlist at a time.",
+            "Slots {} and {} are both current on {}; a display shows one playlist at a time.",
             first + 1,
             second + 1,
-            self.minute / 60,
-            self.minute % 60
+            at.to_string("%A at %H:%M").map_err(|_| std::fmt::Error)?
         )
     }
 }
