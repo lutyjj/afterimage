@@ -12,10 +12,11 @@ let
 
   # The codegen plugins resolve from Maven Central, so they are fetched once into a
   # fixed-output Maven repository. Its name carries a hash of the Maven section of
-  # smithy-build.json: a dependency change renames the repository, and Nix fetches
-  # it again and checks it against `outputHash` instead of reusing the old one.
+  # smithy-build.json and of the version of the CLI: a change of either renames the
+  # repository, and Nix fetches it again and checks it against `outputHash` instead
+  # of reusing the old one.
   #
-  # Update after changing that section: set `outputHash = lib.fakeHash;`, run
+  # Update after such a change: set `outputHash = lib.fakeHash;`, run
   # `nix build .#contract.plugins`, and copy the hash Nix reports.
   #
   # Workaround for smithy-lang/smithy-rs#4351: codegen-core 0.1.37 depends on
@@ -27,7 +28,14 @@ let
   # release resolves without them.
   plugins = stdenvNoCC.mkDerivation {
     name = "afterimage-smithy-plugins-${
-      builtins.substring 0 12 (builtins.hashString "sha256" (builtins.toJSON maven))
+      builtins.substring 0 12 (
+        builtins.hashString "sha256" (
+          builtins.toJSON [
+            maven
+            smithy-cli.version
+          ]
+        )
+      )
     }";
     src = fs.toSource {
       inherit root;
