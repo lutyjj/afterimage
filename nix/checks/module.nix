@@ -1,7 +1,4 @@
-{
-  testers,
-  afterimage,
-}:
+{ testers, nixosModule }:
 
 # Boots the NixOS module and checks what a deployment relies on: the service
 # starts under its hardening, a device sets up and checks in, the management
@@ -12,10 +9,9 @@ testers.runNixOSTest {
   name = "afterimage-module";
 
   nodes.machine = {
-    imports = [ ../module.nix ];
+    imports = [ nixosModule ];
     services.afterimage = {
       enable = true;
-      package = afterimage;
       settings = {
         AFTERIMAGE_URL = "http://machine";
         # The VM has no internet: TRMNL's firmware list is read from a closed

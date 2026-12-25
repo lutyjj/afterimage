@@ -2,6 +2,7 @@
   lib,
   pkgs,
   crane,
+  nixosModule,
 }:
 
 # What the flake offers for one system. A file in packages/ is a package of the
@@ -15,6 +16,9 @@ let
     self:
     load self.callPackage ./packages
     // {
+      # What a system that uses the flake imports, for the check that boots it.
+      inherit nixosModule;
+
       # The latest stable release the lock file knows; nixpkgs trails it.
       toolchain = pkgs.rust-bin.stable.latest.minimal.override {
         extensions = [

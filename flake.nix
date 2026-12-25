@@ -29,6 +29,7 @@
             system:
             import ./nix {
               inherit lib crane;
+              nixosModule = self.nixosModules.default;
               pkgs = nixpkgs.legacyPackages.${system}.extend rust-overlay.overlays.default;
             }
           );
