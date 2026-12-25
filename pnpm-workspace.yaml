@@ -3,3 +3,11 @@
 packages:
   - web
   - gen/management-client
+
+# The web build compiles the generated client itself, so the tools of the client's
+# own build stay out.
+overrides:
+  "@afterimage/management-client>concurrently": "-"
+  "@afterimage/management-client>downlevel-dts": "-"
+  "@afterimage/management-client>premove": "-"
+  "@afterimage/management-client>typescript": "-"

@@ -38,7 +38,7 @@ let
     inherit version postPatch pnpm;
     src = source [ ];
     fetcherVersion = 5;
-    hash = "sha256-NUzHnZB1agFf/esY3QsRZhUEfcgvIiVWe7l8WG7wa10=";
+    hash = "sha256-oaeMAdo+3WwKCVOopnUQAe+0btRktyUg6vm/7tjz4Zg=";
   };
 in
 { files, ... }@args:
