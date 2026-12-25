@@ -1,5 +1,6 @@
 {
   writeShellApplication,
+  gitMinimal,
   rsync,
   contract,
   design,
@@ -11,7 +12,10 @@
 # what did, and the client keeps its installed packages.
 writeShellApplication {
   name = "generate";
-  runtimeInputs = [ rsync ];
+  runtimeInputs = [
+    gitMinimal
+    rsync
+  ];
   text = ''
     cd "$(git rev-parse --show-toplevel)"
     write() { rsync --recursive --checksum --delete --chmod=u+w "$@"; }

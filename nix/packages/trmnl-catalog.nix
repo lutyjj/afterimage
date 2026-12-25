@@ -1,5 +1,6 @@
 {
   writeShellApplication,
+  gitMinimal,
   curl,
   jq,
 }:
@@ -9,6 +10,7 @@
 writeShellApplication {
   name = "trmnl-catalog";
   runtimeInputs = [
+    gitMinimal
     curl
     jq
   ];
@@ -17,8 +19,8 @@ writeShellApplication {
     for list in models palettes; do
       # The whole answer is read before the file is written, so a failed request
       # leaves the list as it was.
-      answer=$(curl -fsS -A afterimage "https://trmnl.com/api/$list")
-      jq --sort-keys --indent 1 . <<< "$answer" > "$list.json"
+      answer=$(curl -fsS -A afterimage "https://trmnl.com/api/$list" | jq --sort-keys --indent 1 .)
+      echo "$answer" > "$list.json"
     done
   '';
   meta.description = "Refresh TRMNL's display models and palettes";

@@ -1,6 +1,7 @@
 {
   lib,
   writeShellApplication,
+  gitMinimal,
   craneLib,
   cargoWorkspace,
   curl,
@@ -19,7 +20,10 @@ in
 # Review the diff: a changed excerpt means TRMNL changed the device contract.
 writeShellApplication {
   name = "trmnl-excerpt";
-  runtimeInputs = [ curl ];
+  runtimeInputs = [
+    gitMinimal
+    curl
+  ];
   text = ''
     cd "$(git rev-parse --show-toplevel)/model/trmnl"
     source=https://trmnl.com/api-docs/openapi.json

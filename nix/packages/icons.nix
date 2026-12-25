@@ -1,10 +1,17 @@
-{ writeShellApplication, resvg }:
+{
+  writeShellApplication,
+  gitMinimal,
+  resvg,
+}:
 
 # Renders the web UI's PNG icons from web/public/icon.svg, the one drawing of the
 # icon. Run it after changing that file and commit what it writes.
 writeShellApplication {
   name = "afterimage-icons";
-  runtimeInputs = [ resvg ];
+  runtimeInputs = [
+    gitMinimal
+    resvg
+  ];
   text = ''
     cd "$(git rev-parse --show-toplevel)/web/public"
 
