@@ -38,6 +38,7 @@ treefmt.withConfig {
           "web/**/*.json"
           "web/**/*.ts"
           "web/**/*.tsx"
+          "web/**/*.webmanifest"
         ];
       };
       ruff = {
