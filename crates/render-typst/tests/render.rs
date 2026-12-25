@@ -50,8 +50,6 @@ fn render(screen: &Value, model: &str, palette: &str) -> Vec<u8> {
         )
         .unwrap();
     assert_eq!(image.content_type, "image/png");
-    let out = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{model}.png"));
-    std::fs::write(&out, &image.bytes).unwrap();
     image.bytes
 }
 
