@@ -3,7 +3,6 @@ name = "afterimage-server"
 description = "The Afterimage server: TRMNL's device API and the management API over SQLite."
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 

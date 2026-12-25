@@ -3,7 +3,6 @@ name = "afterimage-render-typst"
 description = "Draws a resolved Afterimage screen with Typst, in TRMNL's design tokens, as the image a display shows."
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 

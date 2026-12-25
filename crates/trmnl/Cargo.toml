@@ -3,7 +3,6 @@ name = "afterimage-trmnl"
 description = "TRMNL firmware protocol and catalogue: device identifiers, reported readings, status values, display models and palettes."
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
