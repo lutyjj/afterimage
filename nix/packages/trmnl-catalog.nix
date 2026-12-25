@@ -19,7 +19,7 @@ writeShellApplication {
     for list in models palettes; do
       # The whole answer is read before the file is written, so a failed request
       # leaves the list as it was.
-      answer=$(curl -fsS -A afterimage "https://trmnl.com/api/$list" | jq --sort-keys --indent 1 .)
+      answer=$(curl -fsS -A afterimage "https://trmnl.com/api/$list" | jq -e --sort-keys --indent 1 .)
       echo "$answer" > "$list.json"
     done
   '';
