@@ -106,14 +106,15 @@ fn a_mashup_draws_each_screen_in_its_view_and_frames_an_empty_one() {
 #[test]
 fn every_layout_draws() {
     let view = json!({ "titleBar": { "title": "View" }, "content": { "title": { "text": "Text", "size": "base" } } });
-    for layout in afterimage_render_typst::LAYOUTS {
-        let views: Vec<Value> = layout.places.iter().map(|_| view.clone()).collect();
-        render(
-            &mashup(layout.name, &Value::from(views)),
-            "og_plus",
-            "gray-4",
-        );
-    }
+    std::thread::scope(|scope| {
+        for layout in afterimage_render_typst::LAYOUTS {
+            let views = Value::from(vec![view.clone(); layout.places.len()]);
+            for (model, palette) in [("og_png", "bw"), ("og_plus", "gray-4"), ("v2", "gray-16")] {
+                let screen = mashup(layout.name, &views);
+                scope.spawn(move || render(&screen, model, palette));
+            }
+        }
+    });
 }
 
 #[test]
