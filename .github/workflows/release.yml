@@ -106,12 +106,13 @@ jobs:
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           version="${TAG#v}"
           published=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
-          tags=(--tag "$image:$version")
+          crane() { nix run --inputs-from . nixpkgs#go-containerregistry -- "$@"; }
+          echo "$REGISTRY_PASSWORD" | crane auth login ghcr.io --username "$REGISTRY_USER" --password-stdin
+          crane index append --docker-empty-base --tag "$image:$version" \
+            --manifest "$image:$version-amd64" --manifest "$image:$version-arm64"
           if [ "$(printf '%s\n' "$TAG" "$published" | sort -V | tail -1)" = "$TAG" ]; then
-            tags+=(--tag "$image:latest")
+            crane tag "$image:$version" latest
           fi
-          echo "$REGISTRY_PASSWORD" | docker login ghcr.io --username "$REGISTRY_USER" --password-stdin
-          docker buildx imagetools create "${tags[@]}" "$image:$version-amd64" "$image:$version-arm64"
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
