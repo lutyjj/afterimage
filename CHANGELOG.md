@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/lutyjj/afterimage/compare/v0.2.0...v0.2.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **server:** send small responses without delay ([6f5fc7c](https://github.com/lutyjj/afterimage/commit/6f5fc7c1dbe838f008b615326eacabba2b69d7dc))
+
 ## [0.2.0](https://github.com/lutyjj/afterimage/compare/v0.1.6...v0.2.0) (2026-12-24)
 
 
