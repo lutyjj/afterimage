@@ -10,7 +10,8 @@ use sqlx::migrate::Migrator;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection};
 
 fn main() {
-    let migrations = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
+    // Cargo runs a build script in its package's directory.
+    let migrations = Path::new("migrations");
     println!("cargo::rerun-if-changed={}", migrations.display());
 
     let schema =
@@ -29,7 +30,7 @@ fn main() {
                 .filename(&schema)
                 .create_if_missing(true);
             let mut connection = SqliteConnection::connect_with(&options).await?;
-            Migrator::new(migrations.as_path())
+            Migrator::new(migrations)
                 .await?
                 .run(&mut connection)
                 .await?;
